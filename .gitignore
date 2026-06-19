@@ -19,5 +19,8 @@ wheels/
 *.swp
 *.swo
 
+<<<<<<< HEAD
 #Misc
 .coverage
+=======
+>>>>>>> 60ff9ff (Merge pull request #1 from Us5rName/docs/init-claude-md-and-rename-spec)
