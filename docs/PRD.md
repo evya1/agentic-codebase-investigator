@@ -98,6 +98,20 @@ When debugging an unfamiliar codebase, a naive agent that reads all source files
 | Ruff violations | 0 (project standard) |
 | Max file length | ≤ 150 lines (project standard) |
 
+### 2.3 Evaluation Philosophy
+
+
+The project is evaluated on the **investigation process**, not only the fix. Reviewers assess:
+
+| Dimension | What is evaluated |
+|---|---|
+| **How you investigate** | Evidence of graph-guided reasoning — graph → vault → code snippets, not blind file reading |
+| **How you document** | Obsidian vault evolution before/after investigation; README captures the journey, not just the outcome |
+| **How you use the AI agent** | The agent is an engineering tool with controlled steps and measurable context reduction — not a black box |
+| **How you prove efficiency** | Quantified comparison (tokens, file reads, iterations) showing graph-guided work outperforms naive reading |
+
+A technically correct fix with no documented process does not meet the project goals. A well-documented investigation with a clear before/after at both the code and knowledge levels is the target.
+
 ---
 
 ## 3. Research Questions
