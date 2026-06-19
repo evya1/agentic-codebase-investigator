@@ -430,7 +430,7 @@ class ProviderFactory:
 |---|---|
 | **Path** | `src/codebase_investigator/shared/` |
 | **Responsibility** | Cross-cutting concerns: gatekeeper, config, version, tokens |
-| **PRD Mapping** | [PRD §6 Non-Functional Requirements NFR-1 to NFR-9] |
+| **PRD Mapping** | [PRD §6 Non-Functional Requirements NFR-1 to NFR-10] |
 
 **Sub-modules**:
 
