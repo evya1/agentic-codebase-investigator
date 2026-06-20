@@ -239,7 +239,7 @@ wheels = [
 [[package]]
 name = "codebase-investigator"
 version = "1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
     { name = "graphifyy" },

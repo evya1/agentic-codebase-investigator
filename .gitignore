@@ -13,14 +13,15 @@ wheels/
 # Environment files
 .env.local
 .env.*.local
+
 # IDE
 .vscode/
 .idea/
 *.swp
 *.swo
 
-<<<<<<< HEAD
-#Misc
+# Misc
 .coverage
-=======
->>>>>>> 60ff9ff (Merge pull request #1 from Us5rName/docs/init-claude-md-and-rename-spec)
+# Stray Graphify output written into the repo root during local probing.
+# Nested evidence dirs (e.g. graph-home/.../graphify-out/) stay trackable.
+/graphify-out/
