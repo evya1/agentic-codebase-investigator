@@ -94,7 +94,7 @@ class InvestigatorSDK:
                 gatekeeper=gatekeeper,
                 provider=provider,
             ),
-            ComparisonService(),
+            ComparisonService(gatekeeper, provider),
             AnalysisService(),
         )
 
