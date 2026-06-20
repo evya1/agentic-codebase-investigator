@@ -18,12 +18,11 @@ from codebase_investigator.sdk.sdk import InvestigatorSDK
 from codebase_investigator.services.agent.nodes.inspect import CodeInspectionNode
 from codebase_investigator.shared.types import GraphData
 from codebase_investigator.shared.types_metrics import ComparisonReport
-from codebase_investigator.shared.types_results import InvestigationResult, Suspect
+from codebase_investigator.shared.types_results import Suspect
 from tests.mocks.mock_agent_service import MockAgentService
 from tests.mocks.mock_analysis_service import MockAnalysisService
 from tests.mocks.mock_graph_service import MockGraphService
 from tests.mocks.mock_vault_service import MockVaultService
-
 
 # ---------------------------------------------------------------------------
 # Recording comparison service — captures real inputs for assertion

@@ -91,7 +91,6 @@ class TestFilesReadCumulative:
 
     def test_investigation_result_reflects_cumulative(self, node: CodeInspectionNode) -> None:
         """Final InvestigationResult carries the accumulated files_read value."""
-        from codebase_investigator.services.agent.service import AgentService
         from codebase_investigator.shared.types_results import InvestigationResult
 
         # Verify the state key name matches what AgentService surfaces
