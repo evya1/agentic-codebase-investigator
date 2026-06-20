@@ -66,11 +66,22 @@ class InvestigatorSDK:
 
     @staticmethod
     def _build_services(config: dict[str, Any]) -> ServiceTuple:
-        """Construct concrete services from config (Phase 4 integration point)."""
-        # === PHASE 4 INTEGRATION POINT (see docs/PHASE5_INTEGRATION.md) ===
-        raise NotImplementedError(
-            "Concrete service wiring is implemented in Phase 4. Until then, "
-            "construct InvestigatorSDK with explicit service instances."
+        """Construct concrete services from config."""
+        from codebase_investigator.services.agent import AgentService
+        from codebase_investigator.services.analysis import AnalysisService
+        from codebase_investigator.services.comparison import ComparisonService
+        from codebase_investigator.services.graph import GraphService
+        from codebase_investigator.services.vault import VaultService
+
+        vault_path = Path(config.get("vault", {}).get("output_dir", "./obsidian"))
+        target_path = Path(config.get("paths", {}).get("target_codebase", "."))
+        max_iterations = int(config.get("agent", {}).get("max_iterations", 5))
+        return (
+            GraphService(),
+            VaultService(vault_path),
+            AgentService(target_path, max_iterations=max_iterations),
+            ComparisonService(),
+            AnalysisService(),
         )
 
     def run_graphify(self, target_path: str) -> GraphData:
