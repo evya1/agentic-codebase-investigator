@@ -809,7 +809,7 @@ tests/unit/services/analysis/
 
 **Actual outcome**: Single documentation-only commit on feat/remaining-task-completion. Branch ready for T4.19a/T4.19 implementation.
 
-**Commit hash**: TBD (recorded after commit)
+**Commit hash**: 725fb8e
 
 ---
 
@@ -849,4 +849,4 @@ tests/unit/services/analysis/
 | 1.28 | 2026-06-20 | Added Prompt 44 — Clean-clone verification: created an isolated worktree, ran dependency sync, keyless import, Ruff, mypy, pytest with coverage, docs sync, and repository validation; recorded results in `reports/clean_clone_verification.md`. |
 | 1.30 | 2026-06-21 | Added Prompt 50 entry with full context, decisions, files changed, verification, limitations, outcome.
 | 1.31 | 2026-06-21 | Added full Prompts 50 and 51 entries (corrective commit); previous v1.29 entry was only a revision-history line. Traceability: [TODO T4.19, T4.20, T5.03, T6.05, T6.09, T8.13].
-| 1.32 | 2026-06-21 | Added Prompt 52 — Final remaining-task documentation consistency pass: fix prompt-log numbering (Prompts 49/50/51), sync document versions and parent references, fix self-review scoring contract (non-PASS semantics), add OrphanReport current vs. target schema distinction, consistency sweep. Commit TBD.
+| 1.32 | 2026-06-21 | Added Prompt 52 — Final remaining-task documentation consistency pass: fix prompt-log numbering (Prompts 49/50/51), sync document versions and parent references, fix self-review scoring contract (non-PASS semantics), add OrphanReport current vs. target schema distinction, consistency sweep. Commit 725fb8e.
