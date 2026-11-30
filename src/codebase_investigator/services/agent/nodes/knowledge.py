@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from codebase_investigator.services.agent.nodes.common import read_path_context, read_source_context
+from codebase_investigator.services.agent.nodes.context_readers import read_path_context, read_source_context
 from codebase_investigator.services.agent.state import AgentState
 
 logger = logging.getLogger(__name__)
@@ -28,12 +28,20 @@ class KnowledgeLoadNode:
     """
 
     def __init__(self, context_limit: int = 8000, target_path: Path | str = ".") -> None:
-        """Initialize with a maximum context character budget."""
+        """Initialize with a context character budget and the authorized target root.
+
+        Args:
+            context_limit: Maximum characters loaded per context field.
+            target_path: Root that bounds naive-mode source reads.
+        """
         self.context_limit = context_limit
         self.target_path = Path(target_path)
 
     def __call__(self, state: AgentState) -> AgentState:
         """Load context into state.
+
+        Naive mode reads source only inside ``target_path``; graph mode reads
+        the caller-selected graph file and vault directory (empty → no context).
 
         Args:
             state: Current agent state.
@@ -46,6 +54,7 @@ class KnowledgeLoadNode:
             source_context = read_source_context(
                 state.get("source_context", str(self.target_path)),
                 self.context_limit,
+                self.target_path,
             )
             return {**state, "source_context": source_context}
 
