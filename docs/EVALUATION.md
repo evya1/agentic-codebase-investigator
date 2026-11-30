@@ -4,14 +4,14 @@ This page lists every result the README shows or used to show, with how it was p
 
 ## Results at a glance
 
-| # | Result | Run type | Model | What was counted | Outcome | Evidence | Version |
-|---|---|---|---|---|---|---|---|
-| 1 | [Offline workflow demo](#1-offline-workflow-demo) | Deterministic | None (scripted responses) | Patch application and a targeted check | Patch applied to a work copy; check passed after 1 verify run | [`assets/demo/offline-demo.txt`](../assets/demo/offline-demo.txt), [`result.json`](../artifacts/runs/phase7-investigation/result.json) | `ca79c35` |
-| 2 | [Retrieved context size](#2-retrieved-context-size) | Deterministic | None (no model call) | Prompt tokens per context source (`o200k_base`) | Naive 102, graph-guided 1,473 | [`artifacts/evaluations/context-size/`](../artifacts/evaluations/context-size/results.json) | `ca79c35` |
-| 3 | [Saved live agent run](#3-saved-live-agent-run-2026-06-22) | Live, 2026-06-22 | `deepseek/deepseek-v3.2` via OpenRouter | Provider-reported tokens, whole workflow | 8,512 tokens; no parseable suspects; patch not applied; verification failed | [`reports/bug_analysis_live.md`](../reports/bug_analysis_live.md) | `4300d0b` |
-| 4 | [Saved live comparison](#4-earlier-figures-that-are-no-longer-shown) | Live, 2026-06-22 | Same | Tokens of one comparison call per strategy | 803 vs 2,339 or 2,415 (sources disagree) | No saved data | `4300d0b` |
-| 5 | [Deterministic comparison](#4-earlier-figures-that-are-no-longer-shown) | Scripted | `phase7-deterministic` | Token constants returned by the scripted gatekeeper | 662 vs 222 (not a measurement) | [`artifacts/runs/phase7-comparison/`](../artifacts/runs/phase7-comparison/reports/comparison.md) | `666865f` |
-| 6 | ["83% fewer files read"](#4-earlier-figures-that-are-no-longer-shown) | Hand-written fixture | None (`provider: unavailable`) | `files_read` fields | 12 vs 2 for a fictional `buggy.py` | [`artifacts/manifests/fixture-*.json`](../artifacts/manifests/fixture-001_manifest.json) | `7174dc0` |
+| # | Result | Run type · model · version | Counted → outcome | Evidence |
+|---|---|---|---|---|
+| 1 | [Offline workflow demo](#1-offline-workflow-demo) | Deterministic · scripted replies · `ca79c35` | Patch application and a targeted check → applied to a work copy; passed after 1 verify run | [transcript](../assets/demo/offline-demo.txt), [result](../artifacts/runs/phase7-investigation/result.json) |
+| 2 | [Retrieved context size](#2-retrieved-context-size) | Deterministic · no model call · `ca79c35` | Prompt tokens per context source (`o200k_base`) → naive 102, graph-guided 1,473 | [results](../artifacts/evaluations/context-size/results.json) |
+| 3 | [Saved live agent run](#3-saved-live-agent-run-2026-06-22) | Live 2026-06-22 · `deepseek/deepseek-v3.2` via OpenRouter · `4300d0b` | Provider-reported tokens, whole workflow → 8,512; no parseable suspects; no patch; verification failed | [report](../reports/bug_analysis_live.md) |
+| 4 | [Saved live comparison](#4-earlier-figures-that-are-no-longer-shown) | Live 2026-06-22 · same model · `4300d0b` | Tokens of one comparison call per strategy → 803 vs 2,339 or 2,415 (sources disagree) | None saved |
+| 5 | [Deterministic comparison](#4-earlier-figures-that-are-no-longer-shown) | Scripted · `phase7-deterministic` · `666865f` | Token constants from the scripted gatekeeper → 662 vs 222 (not a measurement) | [report](../artifacts/runs/phase7-comparison/reports/comparison.md) |
+| 6 | ["83% fewer files read"](#4-earlier-figures-that-are-no-longer-shown) | Hand-written fixture · no model · `7174dc0` | `files_read` fields → 12 vs 2 for a fictional `buggy.py` | [manifest](../artifacts/manifests/fixture-001_manifest.json) |
 
 Rows 1 and 2 are reproducible at the commit shown. Row 3 is the only model-backed run on record. Rows 4–6 are explained below and are no longer used as evidence.
 
