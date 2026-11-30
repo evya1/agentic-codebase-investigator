@@ -30,3 +30,5 @@ wheels/
 
 # Local output of `uv run python -m codebase_investigator demo`
 /demo-output/
+# Graphify incremental caches (machine-specific absolute paths)
+graphify-out/cache/
