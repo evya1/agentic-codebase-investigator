@@ -1,15 +1,9 @@
 # Root Cause
 
-Based only on the inspected code:
+foo() stores state in a mutable default argument. The default list is shared between calls, so the second call returns two values.
 
-**Root Cause:**  
-The bug is caused by fundamental logic and configuration errors in multiple files:  
+## Evidence
 
-1. **`snippets/__init__.py`** - All module imports are commented out (`# import ...`), preventing necessary components from being loaded.  
-2. **`snippets/loop.py`** - A string value (`"10"`) is passed to `range()`, which requires integers, causing a `TypeError`.  
-3. **`snippets/io.py`** - The file is opened in binary mode (`"br"`) instead of text mode, leading to incorrect handling of text data.  
-
-These issues collectively break the module's initialization, control flow, and I/O operations.
-
-## Suspects
-
+- Suspect: `snippets/foobar.py:8-10`
+- Failure mode: repeated calls share the same default list instance.
+- Verification: targeted post-fix assertion passed.

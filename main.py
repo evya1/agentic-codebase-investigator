@@ -18,7 +18,6 @@ from pathlib import Path
 
 import matplotlib
 import matplotlib.pyplot as plt
-
 from dotenv import load_dotenv
 
 from codebase_investigator.sdk import InvestigatorSDK
@@ -119,7 +118,7 @@ def main() -> None:
     print(f"{result.vault_result=}")
 
     inv = result.investigation
-    print(f"\n--- Investigation ---")
+    print("\n--- Investigation ---")
     print(f"{inv.root_cause=}")
     print(f"{inv.suspects=}")
     print(f"{inv.token_usage.input_tokens=}")
@@ -128,14 +127,14 @@ def main() -> None:
 
     cmp = result.comparison
     naive, guided = cmp.metrics.naive, cmp.metrics.guided
-    print(f"\n--- Token Comparison ---")
+    print("\n--- Token Comparison ---")
     print(f"{naive.tokens_used=}")
     print(f"{guided.tokens_used=}")
     print(f"{cmp.metrics.token_savings_pct=:.1f}%")
     print(f"{cmp.token_savings=}")
 
     # Mermaid architecture diagrams (inline)
-    print(f"\n--- Architecture Diagrams ---")
+    print("\n--- Architecture Diagrams ---")
     print(result.engineering)
 
     # Save bug report

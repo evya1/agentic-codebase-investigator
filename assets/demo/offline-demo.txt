@@ -1,0 +1,38 @@
+INFO codebase_investigator.services.agent.workflow: Compiled debugging workflow with 7 nodes (max_iterations=5)
+INFO codebase_investigator.services.agent.nodes.knowledge: KnowledgeLoadNode: loading context
+INFO codebase_investigator.services.agent.nodes.analysis: BugAnalysisNode: analyzing bug report
+INFO codebase_investigator.services.agent.nodes.suspect: SuspectRankingNode: ranking suspects
+INFO codebase_investigator.services.agent.nodes.inspect: CodeInspectionNode: read 3 lines from snippets/foobar.py
+INFO codebase_investigator.services.agent.nodes.rootcause: RootCauseNode: determining root cause
+INFO codebase_investigator.services.agent.nodes.fix: FixGenerationNode: generating fix
+INFO codebase_investigator.services.agent.nodes.verify: VerificationNode: running tests
+INFO codebase_investigator.services.analysis.bug_report: Generated bug report for investigation
+Offline demo: real LangGraph workflow, scripted model responses
+(no API key; the target is copied before any patch is applied)
+
+Bug report
+  Calling snippets.foobar.foo() twice should return ['baz'] each time,
+  but the second call keeps state from the first call.
+
+Target      andela/buggy-python @ 8870093
+Work copy   demo-output/runs/phase7-investigation/target
+Suspects    snippets/foobar.py:8-10
+Files read  1
+
+Root cause
+  foo() stores state in a mutable default argument. The default list is
+  shared between calls, so the second call returns two values.
+
+Patch       applied to the work copy
+  -def foo(bar=[]):
+  +def foo(bar=None):
+  +    if bar is None:
+  +        bar = []
+
+Verification
+  $ uv run python -c "from snippets.foobar import foo; assert foo() ==
+    ['baz']; assert foo() == ['baz']"
+  exit 0 -> PASSED (verify runs: 1)
+
+Report      demo-output/reports/bug_analysis.md
+Result      demo-output/runs/phase7-investigation/result.json

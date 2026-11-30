@@ -20,6 +20,16 @@ def extract_keywords(bug_report: str) -> set[str]:
     return {word for word in words if word not in _STOP_WORDS}
 
 
+def filename_matches(path: Path, keywords: set[str]) -> bool:
+    """Return True when a file's stem, or one of its ``_`` parts, is a keyword.
+
+    The stem is used rather than the file name: ``foobar.py`` must match the
+    keyword ``foobar``, which a name that still carries ``.py`` never does.
+    """
+    stem = path.stem.lower()
+    return bool(keywords.intersection({stem, *stem.split("_")}))
+
+
 def legacy_request(
     bug_report: str,
     *,

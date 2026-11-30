@@ -23,6 +23,7 @@ from codebase_investigator.services.comparison.naive_helpers import (
     anchored_evidence,
     build_naive_result,
     extract_keywords,
+    filename_matches,
     legacy_request,
 )
 from codebase_investigator.services.comparison.prompt_builder import ComparisonPromptInput, PromptBuilder
@@ -103,7 +104,7 @@ class NaiveRunner:
         limitations: list[str] = []
         trace.record("tree_list", ledger, file_count=len(files))
         for path in sorted((p for p in files if p.is_file()), key=lambda p: p.name):
-            if not keywords.intersection(path.name.lower().split("_")) and parts:
+            if not filename_matches(path, keywords) and parts:
                 continue
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")

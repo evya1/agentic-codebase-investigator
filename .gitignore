@@ -27,3 +27,8 @@ wheels/
 # Nested evidence dirs (e.g. graph-home/.../graphify-out/) stay trackable.
 /graphify-out/
 .env
+
+# Local output of `uv run python -m codebase_investigator demo`
+/demo-output/
+# Graphify incremental caches (machine-specific absolute paths)
+graphify-out/cache/

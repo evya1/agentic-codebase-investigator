@@ -158,3 +158,29 @@ def test_investigate_naive_no_logic_duplication() -> None:
     with _patch_sdk(sdk):
         cli.main(["investigate-naive", "some bug"])
     assert sdk.run_naive_investigation.call_count == 1
+
+
+def test_demo_delegates_to_sdk_and_prints_summary(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``demo`` calls the SDK once and prints a readable summary."""
+    from codebase_investigator.shared.types_results import InvestigationResult, Suspect
+
+    sdk = MagicMock()
+    sdk.run_offline_demo.return_value = InvestigationResult(
+        root_cause="Mutable default argument.",
+        suspects=[Suspect("snippets/foobar.py", 8, 10, 1.0, "")],
+        fix_applied=True,
+        test_results={"command": ["python", "-c", "pass"], "returncode": 0, "passed": True},
+        original_problem="foo() keeps state.",
+        fix_diff="--- a\n+++ b\n-def foo(bar=[]):\n+def foo(bar=None):\n",
+        iterations=1,
+        target_commit="887009334e17556880f62d58315f96c2b305aa05",
+    )
+    with _patch_sdk(sdk):
+        assert cli.main(["demo", "--output-dir", str(tmp_path)]) == 0
+    sdk.run_offline_demo.assert_called_once_with(str(tmp_path))
+    out = capsys.readouterr().out
+    assert "snippets/foobar.py:8-10" in out
+    assert "+def foo(bar=None):" in out
+    assert "exit 0 -> PASSED (verify runs: 1)" in out

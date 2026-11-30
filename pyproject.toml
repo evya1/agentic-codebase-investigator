@@ -1,7 +1,7 @@
 [project]
 name = "codebase-investigator"
 version = "1.00"
-description = "Reverse Engineering, Debugging & Token-Efficient Agentic AI"
+description = "LangGraph workflow for investigating Python bugs through graph-guided code selection, patch generation, and test verification."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
