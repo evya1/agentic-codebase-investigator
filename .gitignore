@@ -32,3 +32,5 @@ ASSIGNMENT.md
 
 # Local output of `uv run python -m ex04 demo`
 /demo-output/
+# Graphify incremental caches (machine-specific absolute paths)
+graphify-out/cache/
