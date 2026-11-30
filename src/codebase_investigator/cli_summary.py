@@ -1,14 +1,24 @@
-"""Plain-text summaries for CLI output (presentation only, no business logic)."""
+"""Plain-text summaries and exit codes for CLI output (presentation only).
+
+The termination reason is decided by the agent service; this module only
+renders it. Commands that run the investigation workflow exit with
+``EXIT_NOT_VERIFIED`` unless the run terminated as ``verified``.
+"""
 
 from __future__ import annotations
 
 import textwrap
 from pathlib import Path
 
-from codebase_investigator.shared.types_results import InvestigationResult
+from codebase_investigator.shared.types_outcome import TerminationReason, outcome_sentence, parse_reason
+from codebase_investigator.shared.types_results import InvestigationResult, PipelineResult
 
 _WIDTH = 72
 _INDENT = "  "
+# Exit status for a completed investigation whose termination reason is not
+# "verified" (exhausted, timeout, blocked, error, not_run). 1-3 stay reserved
+# for command failures (see __main__.py).
+EXIT_NOT_VERIFIED = 4
 
 
 def _wrap(text: str) -> list[str]:
@@ -34,11 +44,45 @@ def _command_lines(command: object) -> list[str]:
                          subsequent_indent=_INDENT * 2)
 
 
+def investigation_of(result: object) -> InvestigationResult | None:
+    """Return the investigation carried by a command result, if any."""
+    if isinstance(result, PipelineResult):
+        return result.investigation
+    return result if isinstance(result, InvestigationResult) else None
+
+
+def exit_code_for(result: object) -> int:
+    """Return 0 for verified (or non-investigation) results, else ``EXIT_NOT_VERIFIED``."""
+    investigation = investigation_of(result)
+    if investigation is None:
+        return 0
+    verified = parse_reason(investigation.termination_reason) is TerminationReason.VERIFIED
+    return 0 if verified else EXIT_NOT_VERIFIED
+
+
+def outcome_line(result: InvestigationResult) -> str:
+    """One-line outcome: the reason followed by the plain-language sentence."""
+    sentence = outcome_sentence(result.termination_reason, result.fix_applied, result.termination_detail)
+    return f"{parse_reason(result.termination_reason).value}: {sentence}"
+
+
+def _check_line(tests: dict[str, object], runs: int) -> str:
+    """Render the last verification record without implying success."""
+    if tests.get("timed_out") is True:
+        status = f"timed out after {tests.get('timeout_seconds')} s; process group stopped"
+    elif tests.get("error_kind"):
+        status = f"could not run: {tests.get('error_message', '')}"
+    elif "returncode" in tests:
+        status = f"exit {tests.get('returncode')} -> {'PASSED' if tests.get('passed') is True else 'FAILED'}"
+    else:
+        status = "no verification record"
+    return f"{_INDENT}{status} (verify runs: {runs})"
+
+
 def format_demo_summary(result: InvestigationResult, output_dir: Path) -> str:
     """Summarize an offline demo run: input, selection, diagnosis, patch, check."""
     run_dir = output_dir / "runs" / "phase7-investigation"
     tests = result.test_results
-    status = "PASSED" if tests.get("passed") else "FAILED"
     suspects = ", ".join(
         f"{s.file_path}:{s.line_start}-{s.line_end}" for s in result.suspects
     ) or "(none parsed)"
@@ -62,8 +106,10 @@ def format_demo_summary(result: InvestigationResult, output_dir: Path) -> str:
         "",
         "Verification",
         *_command_lines(tests.get("command", "")),
-        f"{_INDENT}exit {tests.get('returncode')} -> {status}"
-        f" (verify runs: {result.iterations})",
+        _check_line(tests, result.iterations),
+        "",
+        "Outcome",
+        *_wrap(outcome_line(result)),
         "",
         f"Report      {output_dir / 'reports' / 'bug_analysis.md'}",
         f"Result      {run_dir / 'result.json'}",

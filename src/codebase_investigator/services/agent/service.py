@@ -6,10 +6,13 @@ from pathlib import Path
 from typing import Any, cast
 
 from codebase_investigator.services.agent.interface import AgentServiceInterface
+from codebase_investigator.services.agent.limits import DEFAULT_VERIFICATION_TIMEOUT_SECONDS
+from codebase_investigator.services.agent.outcome import resolve_termination
 from codebase_investigator.services.agent.state import AgentState
 from codebase_investigator.services.agent.workflow import WorkflowBuilder
 from codebase_investigator.shared.gatekeeper import GatekeeperInterface
 from codebase_investigator.shared.types import InvestigationResult
+from codebase_investigator.shared.types_outcome import VERIFICATION_STATUS_BY_REASON, parse_reason
 
 
 class AgentService(AgentServiceInterface):
@@ -24,13 +27,17 @@ class AgentService(AgentServiceInterface):
         gatekeeper: GatekeeperInterface | None = None,
         provider: str = "openai",
         test_command: list[str] | None = None,
+        verification_timeout_seconds: float = DEFAULT_VERIFICATION_TIMEOUT_SECONDS,
     ) -> None:
         """Initialize the workflow service.
 
         Args:
             test_command: Command the verify node runs inside ``target_path``.
                 ``None`` keeps the workflow default (``uv run pytest -q``).
+            verification_timeout_seconds: Limit for each verify run
+                (``agent.verification_timeout_seconds``); validated on construction.
         """
+        self._max_iterations = max_iterations
         self._target_path = target_path
         self._builder = WorkflowBuilder(
             target_path=target_path,
@@ -40,6 +47,7 @@ class AgentService(AgentServiceInterface):
             gatekeeper=gatekeeper,
             provider=provider,
             test_command=test_command,
+            verification_timeout_seconds=verification_timeout_seconds,
         )
         self._state: AgentState = {}
 
@@ -72,9 +80,24 @@ class AgentService(AgentServiceInterface):
             files_read=self._state.get("files_read", 0),
             iterations=self._state.get("iterations", 0),
         )
+        self._apply_termination(result)
         if "token_usage" in self._state:
             result.token_usage = self._state["token_usage"]
         return result
+
+    def _apply_termination(self, result: InvestigationResult) -> None:
+        """Copy the termination reason into the result and derive the evidence status.
+
+        The ``finish`` node normally stores the reason; if the state lacks one
+        (for example a stubbed workflow), the same canonical resolver decides.
+        """
+        reason, detail = resolve_termination(self._state, self._max_iterations)
+        if "termination_reason" in self._state:
+            reason = parse_reason(self._state["termination_reason"])
+            detail = self._state.get("termination_detail", "")
+        result.termination_reason = reason.value
+        result.termination_detail = detail
+        result.verification_status = VERIFICATION_STATUS_BY_REASON[reason]
 
     def get_state(self) -> dict[str, Any]:
         """Return the latest workflow state."""

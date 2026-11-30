@@ -1,17 +1,32 @@
-"""Agent Workflow — assembles the LangGraph debugging state machine."""
+"""Agent Workflow — assembles the LangGraph debugging state machine.
+
+Linear nodes knowledge → analysis → suspect → inspect → rootcause → fix →
+verify, with three conditional edges decided by ``outcome.py``: inspect and
+fix stop the run when they recorded a path-policy denial, and verify retries
+from suspect only after an ordinary failed check while attempts remain. Every
+ending passes through the ``finish`` node, which records the termination
+reason; reaching END is not evidence of success.
+"""
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Hashable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from codebase_investigator.services.agent import outcome
 from codebase_investigator.services.agent.deps import NodeDeps
+from codebase_investigator.services.agent.limits import (
+    DEFAULT_VERIFICATION_TIMEOUT_SECONDS,
+    validate_timeout_seconds,
+)
 from codebase_investigator.services.agent.nodes.analysis import build_analysis_node
+from codebase_investigator.services.agent.nodes.finish import FinishNode
 from codebase_investigator.services.agent.nodes.fix import build_fix_node
 from codebase_investigator.services.agent.nodes.inspect import build_inspect_node
 from codebase_investigator.services.agent.nodes.knowledge import KnowledgeLoadNode
@@ -27,10 +42,13 @@ logger = logging.getLogger(__name__)
 _DEFAULT_MAX_ITERATIONS = 5
 
 NODE_SEQUENCE = ("knowledge", "analysis", "suspect", "inspect", "rootcause", "fix", "verify")
+FINISH_NODE = "finish"
+# Unconditional edges; inspect→rootcause, fix→verify and verify→… are conditional.
+LINEAR_EDGES = (("knowledge", "analysis"), ("analysis", "suspect"), ("suspect", "inspect"), ("rootcause", "fix"))
 
 
 def build_nodes(deps: NodeDeps) -> dict[str, Any]:  # dict[str, Any]: LangGraph's add_node overloads require _Node[T], not plain Callable
-    """Build workflow nodes from the shared dependency bundle."""
+    """Build workflow nodes (work sequence, then ``finish``) from the dependency bundle."""
     return {
         "knowledge": KnowledgeLoadNode(
             context_limit=deps.context_limit,
@@ -41,24 +59,33 @@ def build_nodes(deps: NodeDeps) -> dict[str, Any]:  # dict[str, Any]: LangGraph'
         "inspect": build_inspect_node(deps),
         "rootcause": build_rootcause_node(deps),
         "fix": build_fix_node(deps),
-        "verify": VerificationNode(command=deps.test_command, cwd=deps.target_path),
+        "verify": VerificationNode(
+            command=deps.test_command,
+            cwd=deps.target_path,
+            timeout_seconds=deps.verification_timeout_seconds,
+        ),
+        FINISH_NODE: FinishNode(deps.max_iterations),
     }
 
 
-def add_linear_edges(graph: StateGraph, sequence: tuple[str, ...] = NODE_SEQUENCE) -> None:
-    """Register START and linear workflow edges."""
-    graph.add_edge(START, sequence[0])
-    for source, target in zip(sequence, sequence[1:], strict=False):
+def add_edges(graph: StateGraph, max_iterations: int) -> None:
+    """Register START, linear, policy-stop, retry and finish edges."""
+    graph.add_edge(START, NODE_SEQUENCE[0])
+    for source, target in LINEAR_EDGES:
         graph.add_edge(source, target)
-
-
-def add_retry_edge(graph: StateGraph, route: Callable[[AgentState], str]) -> None:
-    """Register the verify retry edge."""
-    graph.add_conditional_edges("verify", route, {"retry": "suspect", "pass": END})
+    for node, next_node in (("inspect", "rootcause"), ("fix", "verify")):
+        routes: dict[Hashable, str] = {outcome.ROUTE_CONTINUE: next_node, outcome.ROUTE_BLOCKED: FINISH_NODE}
+        graph.add_conditional_edges(node, outcome.policy_route, routes)
+    graph.add_conditional_edges(
+        "verify",
+        partial(outcome.verify_route, max_iterations=max_iterations),
+        {outcome.ROUTE_RETRY: "suspect", outcome.ROUTE_END: FINISH_NODE},
+    )
+    graph.add_edge(FINISH_NODE, END)
 
 
 class WorkflowBuilder:
-    """Assembles the linear workflow and bounded verify retry loop."""
+    """Assembles the workflow, its bounded verify retry loop and the finish node."""
 
     def __init__(
         self,
@@ -69,12 +96,15 @@ class WorkflowBuilder:
         gatekeeper: GatekeeperInterface | None = None,
         provider: str = "openai",
         test_command: list[str] | None = None,
+        verification_timeout_seconds: float = DEFAULT_VERIFICATION_TIMEOUT_SECONDS,
     ) -> None:
-        """Initialize with a retry cap.
+        """Initialize the builder.
 
         Args:
-            max_iterations: Maximum verify→suspect retry cycles. The agent
-                service should pass ``config['agent']['max_iterations']``.
+            max_iterations: Maximum verify runs. The agent service passes
+                ``config['agent']['max_iterations']``.
+            verification_timeout_seconds: Limit for each verify run, validated
+                here so an invalid value fails before the workflow starts.
         """
         self.target_path = Path(target_path)
         self.max_iterations = max_iterations
@@ -83,6 +113,7 @@ class WorkflowBuilder:
         self.gatekeeper = gatekeeper
         self.provider = provider
         self.test_command = test_command or ["uv", "run", "pytest", "-q"]
+        self.verification_timeout_seconds = validate_timeout_seconds(verification_timeout_seconds)
         self.deps = NodeDeps(
             gatekeeper=gatekeeper,
             provider=provider,
@@ -90,6 +121,8 @@ class WorkflowBuilder:
             context_limit=context_limit,
             max_suspects=max_suspects,
             test_command=self.test_command,
+            verification_timeout_seconds=self.verification_timeout_seconds,
+            max_iterations=max_iterations,
         )
 
     def build(self) -> CompiledStateGraph:
@@ -98,20 +131,15 @@ class WorkflowBuilder:
 
         for name, node in build_nodes(self.deps).items():
             graph.add_node(name, node)
-        add_linear_edges(graph)
-        add_retry_edge(graph, self._verify_route)
+        add_edges(graph, self.max_iterations)
 
         compiled = graph.compile()
         logger.info(
-            "Compiled debugging workflow with 7 nodes (max_iterations=%d)", self.max_iterations
+            "Compiled debugging workflow with %d nodes (max_iterations=%d, verify timeout=%gs)",
+            len(NODE_SEQUENCE) + 1, self.max_iterations, self.verification_timeout_seconds,
         )
         return compiled
 
     def _verify_route(self, state: AgentState) -> str:
-        """Route to retry while tests fail and the retry budget remains."""
-        failed = state.get("test_results", {}).get("failed", 0)
-        iterations = state.get("iterations", 0)
-
-        if failed > 0 and iterations < self.max_iterations:
-            return "retry"
-        return "pass"
+        """Route after verify; delegates to the canonical ``outcome.verify_route``."""
+        return outcome.verify_route(state, self.max_iterations)

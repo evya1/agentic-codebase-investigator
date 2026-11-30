@@ -20,3 +20,4 @@ class NodeDeps:
     max_suspects: int = 5
     test_command: list[str] = field(default_factory=lambda: ["uv", "run", "pytest", "-q"])
     verification_timeout_seconds: float = DEFAULT_VERIFICATION_TIMEOUT_SECONDS
+    max_iterations: int = 5

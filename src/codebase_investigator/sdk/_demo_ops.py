@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from codebase_investigator.services.agent.limits import verification_timeout_from_config
 from codebase_investigator.shared.types_results import InvestigationResult
 
 _DEFAULT_TARGET = "./graph-home/.graphify/repos/andela/buggy-python"
@@ -33,8 +34,9 @@ class DemoOpsMixin:
                 ``reports/bug_analysis.md``.
 
         Returns:
-            The investigation result, including the applied diff and the
-            outcome of the targeted verification command.
+            The investigation result, including the applied diff, the
+            outcome of the targeted verification command (bounded by
+            ``agent.verification_timeout_seconds``) and the termination reason.
         """
         from codebase_investigator.phase7 import run_phase7_investigation
 
@@ -52,4 +54,5 @@ class DemoOpsMixin:
             vault_path=Path(self._config.get("vault", {}).get("output_dir", _DEFAULT_VAULT)),
             reports_dir=out / "reports",
             artifacts_dir=out,
+            verification_timeout_seconds=verification_timeout_from_config(self._config.get("agent", {})),
         )

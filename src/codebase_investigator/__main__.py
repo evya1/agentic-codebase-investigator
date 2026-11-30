@@ -12,7 +12,13 @@ import sys
 import uuid
 from pathlib import Path
 
-from codebase_investigator.cli_summary import format_demo_summary
+from codebase_investigator.cli_summary import (
+    EXIT_NOT_VERIFIED,
+    exit_code_for,
+    format_demo_summary,
+    investigation_of,
+    outcome_line,
+)
 from codebase_investigator.sdk import InvestigatorSDK
 from codebase_investigator.shared.types_request import ComparisonRequest
 
@@ -20,6 +26,10 @@ logger = logging.getLogger("codebase_investigator")
 
 DEFAULT_CONFIG = "config/setup.json"
 DEFAULT_DEMO_OUTPUT = "demo-output"
+# Commands that execute the LangGraph investigation workflow. Only these map a
+# non-verified termination reason to a non-zero exit status; the comparison
+# commands (investigate-naive/-graph, compare) keep their own semantics.
+WORKFLOW_COMMANDS = frozenset({"investigate", "pipeline", "demo"})
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -73,17 +83,23 @@ def _read_report(value: str) -> str:
     return value
 
 
+def _run(args: argparse.Namespace, sdk: InvestigatorSDK) -> tuple[object, object]:
+    """Run a command; return ``(printable output, workflow result or None)``."""
+    if args.command == "demo":
+        demo = sdk.run_offline_demo(args.output_dir)
+        return format_demo_summary(demo, Path(args.output_dir)), demo
+    result = _dispatch(args, sdk)
+    return result, result if args.command in WORKFLOW_COMMANDS else None
+
+
 def _dispatch(args: argparse.Namespace, sdk: InvestigatorSDK) -> object:
-    """Delegate a parsed command to the SDK and return its result."""
+    """Delegate a parsed command to the SDK and return its raw result."""
     if args.command == "graphify":
         return sdk.run_graphify(args.target_path)
     if args.command == "investigate":
         return sdk.investigate_bug(_read_report(args.bug_report))
     if args.command == "compare":
         return sdk.compare_target(args.target_path, _read_report(args.bug_report))
-    if args.command == "demo":
-        result = sdk.run_offline_demo(args.output_dir)
-        return format_demo_summary(result, Path(args.output_dir))
     if args.command == "pipeline":
         return sdk.full_pipeline(args.target_path, _read_report(args.bug_report))
     if args.command in ("investigate-naive", "investigate-graph"):
@@ -105,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
         sdk = InvestigatorSDK.from_config(args.config)
-        result = _dispatch(args, sdk)
+        output, result = _run(args, sdk)
     except FileNotFoundError as exc:
         logger.error("File not found: %s", exc)
         return 2
@@ -115,8 +131,17 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 — top-level CLI guard
         logger.exception("Command failed: %s", exc)
         return 1
-    print(result)
-    return 0
+    print(output)
+    return _report_outcome(result)
+
+
+def _report_outcome(result: object) -> int:
+    """Log a non-verified investigation outcome and return the exit status."""
+    code = exit_code_for(result)
+    investigation = investigation_of(result)
+    if code == EXIT_NOT_VERIFIED and investigation is not None:
+        logger.warning("Investigation not verified (exit %d) - %s", code, outcome_line(investigation))
+    return code
 
 
 if __name__ == "__main__":

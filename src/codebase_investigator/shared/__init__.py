@@ -34,6 +34,7 @@ from codebase_investigator.shared.types_metrics import (
     RunMetrics,
     TokenMetrics,
 )
+from codebase_investigator.shared.types_outcome import TerminationReason
 from codebase_investigator.shared.types_results import (
     InvestigationResult,
     PipelineResult,
@@ -66,4 +67,6 @@ __all__ = [
     "Suspect",
     "InvestigationResult",
     "PipelineResult",
+    # Termination outcome of an investigation run
+    "TerminationReason",
 ]

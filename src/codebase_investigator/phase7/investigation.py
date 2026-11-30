@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from codebase_investigator.phase7.gatekeeper import Phase7Gatekeeper
+from codebase_investigator.services.agent.limits import DEFAULT_VERIFICATION_TIMEOUT_SECONDS
 from codebase_investigator.services.agent.service import AgentService
 from codebase_investigator.services.analysis.bug_report import BugReporter
 from codebase_investigator.shared.types_results import InvestigationResult
@@ -29,8 +30,13 @@ def run_phase7_investigation(
     vault_path: Path,
     reports_dir: Path,
     artifacts_dir: Path,
+    verification_timeout_seconds: float = DEFAULT_VERIFICATION_TIMEOUT_SECONDS,
 ) -> InvestigationResult:
-    """Run the Phase 7 graph-guided investigation and persist evidence."""
+    """Run the Phase 7 graph-guided investigation and persist evidence.
+
+    The termination reason and ``verification_status`` come from the agent
+    service's canonical mapping and are not reinterpreted here.
+    """
     run_dir = artifacts_dir / "runs" / "phase7-investigation"
     work_target = run_dir / "target"
     if work_target.exists():
@@ -42,6 +48,7 @@ def run_phase7_investigation(
         gatekeeper=Phase7Gatekeeper(),
         provider="phase7",
         test_command=["uv", "run", "python", "-c", VERIFY_CODE],
+        verification_timeout_seconds=verification_timeout_seconds,
     )
 
     result = service.investigate(BUG_REPORT, graph_path, vault_path)
@@ -57,7 +64,6 @@ def _complete_result(result: InvestigationResult, run_dir: Path, work_target: Pa
     result.target_commit = "887009334e17556880f62d58315f96c2b305aa05"
     result.trace_path = str(run_dir / "result.json")
     result.diagnosis_status = "grounded_candidate"
-    result.verification_status = "verified" if result.test_results.get("passed") else "rejected"
     result.gate_status = "not_requested"
     result.telemetry_available = True
     result.input_tokens = result.token_usage.input_tokens

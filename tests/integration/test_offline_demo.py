@@ -19,6 +19,9 @@ def test_offline_demo_patches_work_copy_and_verifies(tmp_path: Path) -> None:
     assert result.fix_applied is True
     assert result.test_results["passed"] is True
     assert result.iterations == 1
+    assert result.termination_reason == "verified"
+    assert result.verification_status == "verified"
+    assert result.test_results["timed_out"] is False
     assert "def foo(bar=None):" in work_copy.read_text(encoding="utf-8")
     assert FIXTURE_FOOBAR.read_text(encoding="utf-8") == before
     assert (tmp_path / "reports" / "bug_analysis.md").is_file()

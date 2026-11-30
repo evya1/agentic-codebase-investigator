@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from codebase_investigator.services.agent.interface import AgentServiceInterface
+from codebase_investigator.services.agent.limits import verification_timeout_from_config
 from codebase_investigator.services.analysis.interface import AnalysisServiceInterface
 from codebase_investigator.services.comparison.interface import ComparisonServiceInterface
 from codebase_investigator.services.graph.interface import GraphServiceInterface
@@ -54,6 +55,7 @@ def build_services(config: dict[str, Any]) -> ServiceTuple:
             gatekeeper=gatekeeper,
             provider=provider,
             test_command=agent_config.get("test_command"),
+            verification_timeout_seconds=verification_timeout_from_config(agent_config),
         ),
         ComparisonService(gatekeeper, provider),
         AnalysisService(reverse_engineer=ReverseEngineer(gatekeeper=gatekeeper, provider=provider)),

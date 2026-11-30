@@ -13,6 +13,8 @@ Implementation: verification-timeout hardening (PRD NFR-12).
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
+from typing import Any
 
 # Fallback for configs written before the key existed and for direct
 # constructor calls. Five minutes covers ``uv run`` environment setup plus a
@@ -54,3 +56,14 @@ def validate_timeout_seconds(value: object, name: str = CONFIG_KEY) -> float:
             f"{name} must be at most {MAX_VERIFICATION_TIMEOUT_SECONDS:g} seconds, got {value!r}"
         )
     return seconds
+
+
+def verification_timeout_from_config(agent_config: Mapping[str, Any]) -> float:
+    """Read and validate ``verification_timeout_seconds`` from the ``agent`` config section.
+
+    A config written before the key existed gets
+    :data:`DEFAULT_VERIFICATION_TIMEOUT_SECONDS`; a present but invalid value
+    (including ``null``) raises ``ValueError`` naming the key.
+    """
+    value = agent_config.get("verification_timeout_seconds", DEFAULT_VERIFICATION_TIMEOUT_SECONDS)
+    return validate_timeout_seconds(value, CONFIG_KEY)

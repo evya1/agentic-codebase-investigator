@@ -176,6 +176,7 @@ def test_demo_delegates_to_sdk_and_prints_summary(
         fix_diff="--- a\n+++ b\n-def foo(bar=[]):\n+def foo(bar=None):\n",
         iterations=1,
         target_commit="887009334e17556880f62d58315f96c2b305aa05",
+        termination_reason="verified",
     )
     with _patch_sdk(sdk):
         assert cli.main(["demo", "--output-dir", str(tmp_path)]) == 0
@@ -184,3 +185,4 @@ def test_demo_delegates_to_sdk_and_prints_summary(
     assert "snippets/foobar.py:8-10" in out
     assert "+def foo(bar=None):" in out
     assert "exit 0 -> PASSED (verify runs: 1)" in out
+    assert "verified: Verification passed after the agent applied a patch." in out

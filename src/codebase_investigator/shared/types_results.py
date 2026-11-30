@@ -12,6 +12,7 @@ from typing import Any
 
 from codebase_investigator.shared.types_evidence import StructuredEvidence
 from codebase_investigator.shared.types_metrics import ComparisonReport, TokenMetrics
+from codebase_investigator.shared.types_outcome import TerminationReason
 
 
 @dataclass
@@ -67,6 +68,8 @@ class InvestigationResult:
     diagnosis_status ('unverified'|'grounded_candidate'|'rejected');
     gate_status ('not_requested'|'not_run'|'passed'|'failed'|'blocked'|'inconclusive');
     verification_status ('unverified'|'verified'|'rejected'|'blocked');
+    termination_reason (a TerminationReason value; default 'not_run', never
+    success) and termination_detail (diagnostic text, never file contents);
     evidence list, limitations, telemetry_available, input/output_tokens,
     bytes_read, tool_calls, model_calls, iterations, duration_seconds,
     estimated_cost_usd, evidence_class, trace_path.
@@ -91,6 +94,8 @@ class InvestigationResult:
     diagnosis_status: str = "unverified"
     gate_status: str = "not_requested"
     verification_status: str = "unverified"
+    termination_reason: str = TerminationReason.NOT_RUN.value
+    termination_detail: str = ""
     evidence: list[StructuredEvidence] = field(default_factory=list)
     limitations: list[str] = field(default_factory=list)
     telemetry_available: bool = False

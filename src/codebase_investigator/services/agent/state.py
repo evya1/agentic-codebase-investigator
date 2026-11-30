@@ -63,6 +63,7 @@ class AgentState(TypedDict, total=False):
         iterations: Number of verify→fix cycles completed (bounds the retry loop).
         policy_violation: Set when a node refused a model-requested path.
         termination_reason: Why the workflow stopped (see ``outcome.py``).
+        termination_detail: Diagnostic for the termination reason (no file contents).
     """
 
     bug_report: str
@@ -86,3 +87,4 @@ class AgentState(TypedDict, total=False):
     test_cwd: str
     policy_violation: PolicyViolation
     termination_reason: str
+    termination_detail: str

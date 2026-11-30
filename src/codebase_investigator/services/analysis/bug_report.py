@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+from codebase_investigator.services.analysis.bug_report_outcome import outcome_section
 from codebase_investigator.shared.types_results import InvestigationResult
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,7 @@ class BugReporter:
         - Problem Summary (root cause)
         - Investigation Steps (suspects)
         - Proposed Fix
+        - Outcome (termination reason, verification status, patch applied)
         - Fix Status
         - Test Results
         - Token Usage
@@ -106,6 +108,8 @@ class BugReporter:
             lines.append(investigation.fix_diff)
             lines.append("```")
             lines.append("")
+
+        lines.extend(outcome_section(investigation))
 
         # Fix Status
         lines.append("## Fix Status")

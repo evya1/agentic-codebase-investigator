@@ -22,6 +22,9 @@ def test_phase7_investigation_runner_applies_and_verifies_fix(tmp_path: Path) ->
 
     assert result.fix_applied is True
     assert result.test_results["passed"] is True
+    assert result.termination_reason == "verified"
+    assert result.verification_status == "verified"
+    assert "snippets/foobar.py:before" in result.fix_diff
     assert result.suspects[0].file_path == "snippets/foobar.py"
     assert "mutable default" in result.root_cause
 
