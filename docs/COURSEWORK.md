@@ -66,19 +66,21 @@ The SDK also exposes `detect_weaknesses()` (T4.20). All extensions are covered b
 
 ## Requirement-to-evidence matrix
 
-| Req | Summary | Implementation | Tests | Status (2026-11-30) |
+Paths are relative to `src/ex04/` and `tests/`. Status as of 2026-11-30.
+
+| Req | Summary | Code | Tests | Status |
 |---|---|---|---|---|
-| FR-1.x | Graphify integration | `services/graph/` | `tests/unit/services/graph/` | Implemented |
-| FR-2.x | Obsidian vault | `services/vault/` | `tests/unit/services/vault/` | Implemented |
-| FR-4.x | LangGraph agent | `services/agent/` | `tests/unit/services/agent/`, `tests/integration/test_offline_demo.py` | Implemented; verified offline with scripted replies |
-| FR-6.1 | Naive runner | `comparison/naive_runner.py` | `test_naive_runner_bounded.py`, `test_fairness.py` | Implemented; file filter fixed in `48e8898` |
-| FR-6.2 | Graph-guided runner | `comparison/graph_guided_runner.py` | `test_fairness.py` | Implemented |
-| FR-6.3 | Metrics and report | `comparison/metrics.py`, `signed_metrics.py` | `test_metrics.py`, `test_signed_metrics.py` | Implemented; no savings claim is supported (see [Evaluation](EVALUATION.md)) |
-| FR-7.5 | Orphan detection | `analysis/orphan_detector.py` | `test_orphan_detector.py` | Implemented |
-| FR-7.6 | Patch-impact analysis | `analysis/patch_impact.py` | `test_patch_impact.py` | Implemented |
-| NFR-1 | Coverage ≥ 85% | Full suite | `pytest --cov-fail-under=85` | 96.27% |
-| NFR-2 | Ruff = 0 | All sources | `ruff check .` | Clean (was 4 violations at `3a293ac`) |
-| NFR-3 | ≤ 150 lines per source file | `src/` | CI step, `validate_repo.py` | Passes |
+| FR-1.x | Graphify integration | `services/graph/` | `unit/services/graph/` | Done |
+| FR-2.x | Obsidian vault | `services/vault/` | `unit/services/vault/` | Done |
+| FR-4.x | LangGraph agent | `services/agent/` | `unit/services/agent/`, `test_offline_demo.py` | Done; verified offline |
+| FR-6.1 | Naive runner | `naive_runner.py` | `test_naive_runner_bounded.py` | Done; filter fixed in `48e8898` |
+| FR-6.2 | Graph-guided runner | `graph_guided_runner.py` | `test_fairness.py` | Done |
+| FR-6.3 | Metrics, report | `metrics.py`, `signed_metrics.py` | `test_signed_metrics.py` | Done; no savings shown ([why](EVALUATION.md)) |
+| FR-7.5 | Orphan detection | `orphan_detector.py` | `test_orphan_detector.py` | Done |
+| FR-7.6 | Patch impact | `patch_impact.py` | `test_patch_impact.py` | Done |
+| NFR-1 | Coverage ≥ 85% | all | `pytest` gate | 96.27% |
+| NFR-2 | Ruff = 0 | all | `ruff check .` | Clean (4 at `3a293ac`) |
+| NFR-3 | ≤ 150 lines per file | `src/` | CI, `validate_repo.py` | Passes |
 
 ## Artifact index
 
