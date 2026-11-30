@@ -950,3 +950,15 @@ tests/unit/services/analysis/
 - Claims removed or corrected: "83% fewer files read" (hand-written fixture), "all 3 bugs correctly identified" (not supported by the saved live report), the `range("10")` and `open(filepath, "br")` descriptions (absent from the target), static test, coverage and lint badges, and the legacy charts as evidence.
 - Housekeeping: untracked the Graphify `cache/` folders (machine-specific, regenerated on demand) and git-ignored them; cleared a stored notebook error output from a failed run.
 | 1.34 | 2026-11-30 | Added Prompt 54 — portfolio README, keyless `demo` command, import-cycle and naive-baseline fixes, configurable verify command, claim reconciliation. |
+
+### Prompt 55 — Path Confinement, Verification Timeout, and Termination Outcomes
+
+**Date**: 2026-11-30
+**Model**: Claude Opus 5.5 (Claude Code), lead plus two parallel implementation subagents
+**Branch**: `feat/agent-confinement-timeout-outcomes`
+**Base SHA**: `64bf071`
+
+**Objective**: Three scoped hardening changes to the agent workflow: (1) confine the agent's own source reads and patch writes to the configured target root; (2) bound the verify command with a configurable, enforced timeout that cleans up its process group; (3) report an explicit termination reason instead of treating the end of the graph as success.
+
+**Shared contract (lead, first commit)**: `services/agent/limits.py` holds the single fallback `DEFAULT_VERIFICATION_TIMEOUT_SECONDS = 300.0` and `validate_timeout_seconds()` (positive, finite, at most one day; booleans, NaN and infinity rejected); `config/setup.json` gains `agent.verification_timeout_seconds: 300`; `NodeDeps.verification_timeout_seconds`; `AgentState.policy_violation` (`PolicyViolation` TypedDict) and `AgentState.termination_reason`.
+| 1.35 | 2026-11-30 | Added Prompt 55 — path confinement, verification timeout, termination outcomes (in progress: shared contract). |

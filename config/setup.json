@@ -20,7 +20,8 @@
     "agent": {
         "max_iterations": 5,
         "max_suspects": 5,
-        "context_window_tokens": 100000
+        "context_window_tokens": 100000,
+        "verification_timeout_seconds": 300
     },
     "comparison": {
         "naive_file_limit": 20,

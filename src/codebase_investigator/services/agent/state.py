@@ -21,6 +21,23 @@ from codebase_investigator.shared.types_metrics import TokenMetrics
 from codebase_investigator.shared.types_results import Suspect
 
 
+class PolicyViolation(TypedDict):
+    """A path-policy denial recorded by a node instead of reading or writing.
+
+    Attributes:
+        node: Node that refused the operation (``"inspect"`` or ``"fix"``).
+        path: The path exactly as the model requested it.
+        reason: Short machine-readable code from ``path_policy`` (for example
+            ``"absolute"``, ``"traversal"``, ``"outside_root"``).
+        message: Human-readable diagnostic. Never contains file contents.
+    """
+
+    node: str
+    path: str
+    reason: str
+    message: str
+
+
 class AgentState(TypedDict, total=False):
     """LangGraph state for the bug investigation workflow.
 
@@ -44,6 +61,8 @@ class AgentState(TypedDict, total=False):
         test_results: Dictionary of test execution results.
         token_usage: Token metrics accumulated during the investigation.
         iterations: Number of verify→fix cycles completed (bounds the retry loop).
+        policy_violation: Set when a node refused a model-requested path.
+        termination_reason: Why the workflow stopped (see ``outcome.py``).
     """
 
     bug_report: str
@@ -65,3 +84,5 @@ class AgentState(TypedDict, total=False):
     target_path: str
     test_command: list[str]
     test_cwd: str
+    policy_violation: PolicyViolation
+    termination_reason: str
