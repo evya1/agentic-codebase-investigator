@@ -942,4 +942,10 @@ tests/unit/services/analysis/
 - Restored `obsidian/hot.md`, `reports/root_cause.md` and `reports/diff_foobar.md` to their deterministic Phase 7 versions (`666865f`).
 
 **Verification**: `ruff check .` clean; 743 tests passed, 96.27% coverage; mypy clean; `validate_repo.py` and `check_docs_sync.py` passed.
+
+**Documentation and evidence** (follow-up commits on the same branch):
+- `scripts/measure_context.py` captures the prompt each comparison strategy assembles (no model call) and counts tokens with tiktoken `o200k_base`; output in `artifacts/evaluations/context-size/`. At `ca79c35`: naive 102 vs graph-guided 1,473 retrieved-context tokens.
+- `scripts/render_context_chart.py` and `scripts/render_demo_card.py` render the README chart and demo card (light and dark SVG) from saved results; `assets/demo/offline-demo.txt` is the verbatim demo transcript; `assets/social/` holds the social-preview card and its SVG source.
+- README rewritten around the reader journey (overview, demonstration, quick start, how it works, evaluation, limitations). Background tables moved to `docs/PROJECT_NOTES.md`; claims audit in `docs/EVALUATION.md`; setup, CLI, configuration and live runs in `docs/USAGE.md`; `CONTRIBUTING.md` added. Old README anchors kept as hidden anchors.
+- Claims removed or corrected: "83% fewer files read" (hand-written fixture), "all 3 bugs correctly identified" (not supported by the saved live report), the `range("10")` and `open(filepath, "br")` descriptions (absent from the target), static test, coverage and lint badges, and the legacy charts as evidence.
 | 1.34 | 2026-11-30 | Added Prompt 54 — portfolio README, keyless `demo` command, import-cycle and naive-baseline fixes, configurable verify command, claim reconciliation. |
