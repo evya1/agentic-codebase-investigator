@@ -20,8 +20,8 @@ A LangGraph workflow that uses a Graphify code graph and Obsidian notes to choos
 
 ## Overview
 
-**In:** a plain-text bug report and a Python codebase. In graph mode, also a [Graphify](https://pypi.org/project/graphifyy/) graph of that codebase and an Obsidian vault built from it.
-**Out:** suspect line ranges, a root-cause explanation, a patch, the verify command's result, and a Markdown report.
+- **In:** a plain-text bug report and a Python codebase. In graph mode, also a [Graphify](https://pypi.org/project/graphifyy/) graph of that codebase and an Obsidian vault built from it.
+- **Out:** suspect line ranges, a root-cause explanation, a patch, the verify command's result, and a Markdown report.
 
 What is implemented:
 
@@ -109,7 +109,7 @@ It writes only to `demo-output/` (git-ignored). Every other command, the configu
 flowchart TD
     input([Bug report + target]) --> knowledge
     knowledge["<b>knowledge</b><br/>graph + vault notes<br/>(source files in naive mode)"] --> analysis
-    analysis["<b>analysis</b> · model<br/>name suspects as file.py:N-M"] --> suspect
+    analysis["<b>analysis</b> · model<br/>name suspect line ranges"] --> suspect
     suspect["<b>suspect</b><br/>rank by overlap with the report"] --> inspect
     inspect["<b>inspect</b> · model<br/>read only the suspect lines"] --> rootcause
     rootcause["<b>rootcause</b> · model"] --> fix
@@ -144,11 +144,11 @@ flowchart TD
 
 <sub><i>Context each comparison strategy assembles for the demo bug, measured at <code>48e8898</code> with tiktoken <code>o200k_base</code>. No model call. Data: <a href="artifacts/evaluations/context-size/results.json">results.json</a>.</i></sub>
 
-| Result | Run type | Outcome | Evidence |
-|---|---|---|---|
-| Offline demo | Scripted model, `48e8898` | Patch applied to the work copy, check passed | [transcript](assets/demo/offline-demo.txt) |
-| Retrieved context | No model call, `48e8898` | Naive 102 vs graph-guided 1,473 tokens | [results.json](artifacts/evaluations/context-size/results.json) |
-| Live agent run | `deepseek-v3.2`, 2026-06-22 | No suspects parsed, no patch, verification failed; 8,512 tokens | [report](reports/bug_analysis_live.md) |
+| Result (links to evidence) | Run type | Outcome |
+|---|---|---|
+| [Offline demo](assets/demo/offline-demo.txt) | Scripted model, `48e8898` | Patch applied to the work copy; check passed |
+| [Retrieved context](artifacts/evaluations/context-size/results.json) | No model call, `48e8898` | Naive 102 vs graph-guided 1,473 tokens |
+| [Live agent run](reports/bug_analysis_live.md) | `deepseek-v3.2`, 2026-06-22 | No suspects parsed, no patch, verification failed; 8,512 tokens |
 
 On this six-file target, graph guidance does not reduce context. The graph-guided prompt is about 14 times larger and contains no source code. Whether graph context pays off on larger repositories is an open, untested question.
 
@@ -170,13 +170,13 @@ Earlier versions of this README reported "83% fewer files read" and token saving
 ## Development
 
 ```bash
-uv run pytest                                  # 743 tests, keyless; coverage gate 85%
+uv run pytest
 uv run ruff check .
 uv run mypy src/ex04 --ignore-missing-imports
 uv run python scripts/validate_repo.py
 ```
 
-On 2026-11-30 these passed with 96.27% coverage. CI runs the same checks on every push ([workflow](.github/workflows/ci.yml)). See [CONTRIBUTING.md](CONTRIBUTING.md) for the repository's rules.
+On 2026-11-30 these passed: 743 tests (no API key needed) and 96.27% coverage against an 85% gate. CI runs the same checks on every push ([workflow](.github/workflows/ci.yml)). See [CONTRIBUTING.md](CONTRIBUTING.md) for the repository's rules.
 
 <a id="documentation"></a><a id="requirement-coverage-assignmentmd-8"></a><a id="8-original-extensions"></a><a id="9-ai-use-disclosure"></a><a id="artifact-index"></a><a id="requirement-to-evidence-matrix"></a>
 
