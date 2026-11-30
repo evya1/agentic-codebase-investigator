@@ -1,0 +1,126 @@
+# Usage
+
+Setup, the command-line interface, configuration and troubleshooting. For results and how they were measured, see [Evaluation](EVALUATION.md).
+
+## Requirements
+
+- Python 3.12. `pyproject.toml` declares `>=3.12`; CI and all local checks run on 3.12.
+- [uv](https://docs.astral.sh/uv/). It manages the environment from `uv.lock` and must be on `PATH`, because the demo's verify command calls `uv run`.
+- An API key only for model-backed runs. The test suite and the offline demo need none.
+
+## Install
+
+```bash
+git clone https://github.com/evya1/agentic-codebase-investigator.git
+cd agentic-codebase-investigator
+uv sync
+```
+
+`uv sync` installs the runtime dependencies (including the Graphify CLI from the `graphifyy` package) and the `dev` group. CI uses `uv sync --all-groups`, which is currently equivalent.
+
+## Offline demo
+
+```bash
+uv run python -m ex04 demo                       # writes ./demo-output (git-ignored)
+uv run python -m ex04 demo --output-dir /tmp/x   # anywhere else
+```
+
+The demo copies `paths.target_codebase` into `<output-dir>/runs/phase7-investigation/target`. It then runs the compiled LangGraph workflow on the copy with scripted model replies, and verifies the patch with a targeted check. It writes:
+
+| Path | Content |
+|---|---|
+| `<output-dir>/runs/phase7-investigation/target/` | Patched work copy |
+| `<output-dir>/runs/phase7-investigation/result.json` | Full `InvestigationResult` |
+| `<output-dir>/reports/bug_analysis.md` | Markdown report |
+
+The repository's own files are not modified. Expected output: [`assets/demo/offline-demo.txt`](../assets/demo/offline-demo.txt). What the demo does and does not prove: [Evaluation §1](EVALUATION.md#1-offline-workflow-demo).
+
+## Commands
+
+All commands are `uv run python -m ex04 [--config PATH] <command>`. The default config is `config/setup.json`. A bug report argument may be `@path/to/file.txt`.
+
+| Command | Calls a model | Writes files |
+|---|---|---|
+| `demo [--output-dir DIR]` | No | `DIR` only |
+| `graphify <target>` | Not for code (AST extraction); Graphify decides for other file types | `<target>/graphify-out/` |
+| `investigate "<bug>"` | Yes (agent workflow, naive context) | **Patches `paths.target_codebase` in place** |
+| `compare <target> "<bug>"` | Yes (one call per strategy) | `<target>/graphify-out/`, the vault at `vault.output_dir` |
+| `pipeline <target> "<bug>"` | Yes (agent, comparison, architecture insights) | All of the above, and **patches `paths.target_codebase` in place** |
+| `investigate-naive "<bug>"` / `investigate-graph "<bug>"` | Yes (one call) | No |
+
+The agent always works on `paths.target_codebase` from the config, even when a `<target>` argument is given. Point it at a copy before any model-backed run.
+
+## Model-backed run
+
+The last live run on record is from 2026-06-22 and is summarized in [Evaluation §3](EVALUATION.md#3-saved-live-agent-run-2026-06-22). It has not been repeated for the current revision. To run one yourself:
+
+1. Copy the target, so patches never touch the committed fixture:
+
+   ```bash
+   cp -r graph-home/.graphify/repos/andela/buggy-python /tmp/buggy-python
+   ```
+
+2. Copy `config/setup.json` to, for example, `/tmp/ex04-live.json` and change:
+
+   ```json
+   "paths": { "target_codebase": "/tmp/buggy-python" },
+   "vault": { "output_dir": "/tmp/ex04-vault" },
+   "agent": {
+     "max_iterations": 2,
+     "test_command": ["python3", "-c",
+       "from snippets.foobar import foo; assert foo() == ['baz']; assert foo() == ['baz']"]
+   }
+   ```
+
+   Keep the other keys. `provider` already targets `deepseek/deepseek-v3.2` through OpenRouter's OpenAI-compatible endpoint. Any OpenAI-compatible `base_url` and `model` work. For Anthropic, set `"name": "anthropic"` and `"api_key_env": "ANTHROPIC_API_KEY"`.
+
+3. Export the key. The CLI reads it from the environment, not from `.env` directly:
+
+   ```bash
+   cp .env-example .env          # then put your key in OPENAI_API_KEY
+   set -a && source .env && set +a
+   ```
+
+4. Run the agent:
+
+   ```bash
+   uv run python -m ex04 --config /tmp/ex04-live.json investigate \
+     "Calling snippets.foobar.foo() twice should return ['baz'] each time, but the second call keeps state from the first call."
+   ```
+
+   Use `pipeline /tmp/buggy-python "<bug>"` instead to give the agent the Graphify graph and vault notes. That command also runs the comparison and an extra architecture-insights call.
+
+### `main.py`
+
+`main.py` is the runner behind the 2026-06-22 live run. It calls `full_pipeline()` with the constants at the top of the file, then **overwrites committed files**: `reports/bug_analysis_live.md`, `reports/{diagrams,root_cause,diff_foobar,pipeline,README}.md`, `assets/diagrams/architecture.md`, `assets/charts/*.png` and the `obsidian/` vault. It also tries to start Jupyter Lab, which is not a project dependency. Run it on a scratch branch.
+
+## Configuration
+
+`config/setup.json`:
+
+| Key | Default | Used for |
+|---|---|---|
+| `provider.name` | `openai` | Provider adapter: `openai` (any OpenAI-compatible API) or `anthropic` |
+| `provider.model`, `provider.base_url` | `deepseek/deepseek-v3.2`, OpenRouter | Model and endpoint |
+| `provider.api_key_env` | `OPENAI_API_KEY` | Name of the environment variable holding the key |
+| `provider.max_tokens` | `100000` | Per-call output cap passed to the provider |
+| `graphify.graph_home`, `graphify.output_subdir` | `./graph-home`, `graphify-out` | Graph used by the offline demo |
+| `vault.output_dir` | `./obsidian` | Where the Obsidian vault is written and read |
+| `agent.max_iterations` | `5` | Maximum verify runs; see [How it works](../README.md#how-it-works) |
+| `agent.max_suspects` | `5` | Suspects kept after ranking |
+| `agent.context_window_tokens` | `100000` | Applied as a **character** limit when reading graph, vault or source context |
+| `agent.test_command` | `uv run pytest -q` | Command the verify node runs inside the target |
+| `comparison.*` | | Budgets for the comparison runners |
+| `paths.target_codebase` | `./graph-home/.graphify/repos/andela/buggy-python` | The codebase the agent reads and patches |
+
+`config/rate_limits.json` sets per-provider request limits and retries for the gatekeeper. `config/pricing.json` holds dated per-model prices for cost estimates.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `uv: command not found` during the demo's verify step | The check runs `uv run python`. Install uv and make sure it is on `PATH`. |
+| `Required API key environment variable not set` | Export the key as in step 3. The CLI does not load `.env` by itself. |
+| Report says "No suspects identified" | The analysis reply contained no `path.py:N-M` reference, so no code was inspected. Try a stronger model or a bug report that names the module. |
+| Verification always fails | Set `agent.test_command` to a check that is meaningful for the target. The default runs pytest, which inside this repository picks up this project's configuration. |
+| Run ended but `test_results.passed` is false | The retry budget was exhausted. Reaching the end of the graph does not mean the fix passed. |

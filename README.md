@@ -1,379 +1,195 @@
-<div align="center">
+# Agentic Codebase Investigator
 
-# Graph-Guided Bug Investigation Agent
+**Investigating Python Bugs with LangGraph**
 
-### A LangGraph agent that navigates a Graphify knowledge graph + Obsidian vault to investigate bugs — then proves the token-efficiency advantage over naive context selection.
+[![CI](https://github.com/evya1/agentic-codebase-investigator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/evya1/agentic-codebase-investigator/actions/workflows/ci.yml)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![LangGraph](https://img.shields.io/badge/built%20with-LangGraph-1C3C3C)](https://github.com/langchain-ai/langgraph)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 
-**EX04 · AI Orchestration · [@evya1](https://github.com/evya1) · [@Us5rName](https://github.com/Us5rName)**
+A LangGraph workflow that uses a Graphify code graph and Obsidian notes to choose which lines of a Python project to inspect. It then explains the bug, proposes a patch, and checks the patch with a test command.
 
-<br/>
+[**Quick start**](#quick-start) · [**How it works**](#how-it-works) · [**Evaluation**](docs/EVALUATION.md) · [**Usage**](docs/USAGE.md) · [**Coursework**](docs/COURSEWORK.md)
 
-[![CI](https://github.com/Us5rName/ai-orchestration-ex4-finding-bugs/actions/workflows/ci.yml/badge.svg)](https://github.com/Us5rName/ai-orchestration-ex4-finding-bugs/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
-![uv](https://img.shields.io/badge/packaging-uv%20only-DE5FE9)
-![LangGraph](https://img.shields.io/badge/agent-LangGraph%207%20nodes-1C3C3C)
-![ruff](https://img.shields.io/badge/ruff-0%20violations-success)
-![tests](https://img.shields.io/badge/tests-489%20passing-success?logo=pytest)
-![coverage](https://img.shields.io/badge/coverage-95%25%20(gate%20%E2%89%A585%25)-success)
-![keyless](https://img.shields.io/badge/test%20suite-keyless-blue)
-![model](https://img.shields.io/badge/live%20run-deepseek%2Fdeepseek--v3.2%20via%20OpenRouter-orange)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/demo/offline-demo-dark.svg">
+  <img src="assets/demo/offline-demo-light.svg" width="520" alt="Offline demo result. Bug report: calling foo() twice should return ['baz'] each time. Selected: snippets/foobar.py lines 8 to 10. Root cause: a mutable default argument shared between calls. Patch: replace bar=[] with bar=None and create the list inside. Verified: the check exits 0 after one verify run.">
+</picture>
 
-<br/>
+<sub><i>Rendered from the result of <code>uv run python -m ex04 demo</code> at <code>48e8898</code>. The model replies are scripted, so no API key is needed. Plain-text transcript: <a href="assets/demo/offline-demo.txt">offline-demo.txt</a>.</i></sub>
 
-<table>
-<tr>
-<td align="center"><b>83%</b><br/>fewer files read<br/><sub>graph-guided vs naive</sub></td>
-<td align="center"><b>✅ All 3 bugs</b><br/>correctly identified<br/><sub>live LLM run</sub></td>
-<td align="center"><b>8,512</b><br/>total tokens<br/><sub>full investigation (live)</sub></td>
-<td align="center"><b>15 nodes · 4 communities</b><br/>knowledge graph<br/><sub>Graphify on andela/buggy-python</sub></td>
-</tr>
-</table>
+## Overview
 
-</div>
+**In:** a plain-text bug report and a Python codebase. In graph mode, also a [Graphify](https://pypi.org/project/graphifyy/) graph of that codebase and an Obsidian vault built from it.
+**Out:** suspect line ranges, a root-cause explanation, a patch, the verify command's result, and a Markdown report.
 
----
+What is implemented:
 
-## TL;DR
+- **A seven-node [LangGraph state machine](src/ex04/services/agent/workflow.py)** with a bounded retry from verification back to suspect ranking.
+- **Graph-guided or naive context.** The model sees the code graph and vault notes, or raw source files, before it names suspects.
+- **Targeted reading.** Only the suspect line ranges are read from disk ([`inspect.py`](src/ex04/services/agent/nodes/inspect.py)).
+- **Patches as data.** A `FILE / FIND / REPLACE` reply is applied only when it matches the file, and the unified diff is recorded ([`fix.py`](src/ex04/services/agent/nodes/fix.py)).
+- **Executable verification.** A configurable command runs inside the target ([`verify.py`](src/ex04/services/agent/nodes/verify.py)).
+- **A comparison harness.** Naive and graph-guided strategies run under identical budgets, with traces ([`services/comparison/`](src/ex04/services/comparison/)).
+- **One gatekeeper for every model call,** with rate limits and retries, plus OpenAI-compatible and Anthropic adapters ([`gatekeeper.py`](src/ex04/shared/gatekeeper.py)).
 
-`andela/buggy-python` contains three intentional bugs: commented-out imports in `__init__.py`, a string passed to `range()` in `loop.py`, and a wrong file-open mode in `io.py`. We pointed **Graphify** at it (15-node knowledge graph, 4 communities), built an **Obsidian vault** (`index.md` + `hot.md` + component notes), and drove a **LangGraph** agent that navigates the *graph's map* instead of dumping every file into the prompt. The agent correctly identified all three root causes on a live `deepseek/deepseek-v3.2` run via OpenRouter. Graph-guided reads **83% fewer files** than the naive baseline; at this 6-file micro-repo scale the graph-context overhead outweighs the savings in raw tokens — an honest result documented below.
+<a id="tldr"></a><a id="1-the-repo-and-the-bug"></a><a id="5-root-cause--fix"></a>
 
-```bash
-git clone <repo> && cd ai-orchestration-ex4-finding-bugs
-uv sync
-uv run pytest                          # 489 tests, keyless (no API key needed)
-set -a && source .env && set +a        # set OPENAI_API_KEY=<openrouter-key> + OPENAI_BASE_URL
-uv run python main.py                  # full live pipeline: graph → vault → investigate → compare → charts
-```
+## Demonstration
 
----
+The bundled target is a snapshot of [`andela/buggy-python`](https://github.com/andela/buggy-python) at `8870093`, a small package with deliberate bugs. The demo investigates one of them.
 
-## Requirement Coverage (ASSIGNMENT.md §8)
-
-| Req | Section |
-|-----|---------|
-| **§8.1** Repo + bug + rationale | [§1 The repo and the bug](#1-the-repo-and-the-bug) |
-| **§8.2** Setup & run | [§2 Setup & Run](#2-setup--run) |
-| **§8.3** Graphify + Obsidian usage | [§3 Graphify + Obsidian](#3-graphify--obsidian) |
-| **§8.4** Agent workflow | [§4 Agent Workflow](#4-agent-workflow) |
-| **§8.5** Root cause + before/after | [§5 Root Cause & Fix](#5-root-cause--fix) |
-| **§8.6** Token efficiency + cost | [§6 Token Efficiency Results](#6-token-efficiency-results) |
-| **§8.7** Architecture + OOP diagrams | [§7 Architecture Diagrams](#7-architecture-diagrams) |
-| **§8.8** Extensions | [§8 Original Extensions](#8-original-extensions) |
-| **§8.9** AI-use disclosure | [§9 AI-Use Disclosure](#9-ai-use-disclosure) |
-| **§8.10** Known limits + self-grade | [§10 Known Limitations & Self-Assessment](#10-known-limitations--self-assessment) |
-
----
-
-## 1. The Repo and the Bug
-
-**Target:** [`andela/buggy-python`](https://github.com/andela/buggy-python) — a small Python package with three deliberate bugs in the `snippets/` module.
-
-| # | File | Bug | Error type |
-|---|------|-----|------------|
-| 1 | `snippets/__init__.py` | All imports commented out | `ImportError` |
-| 2 | `snippets/loop.py` | `range("10")` — string instead of int | `TypeError` |
-| 3 | `snippets/io.py` | Wrong file open mode (`"br"`) | `ValueError` |
-
-**Why this repo:** Multiple distinct bugs in one small, well-scoped package make it ideal for demonstrating graph-guided navigation — the agent can use community structure to prioritize which file to read first, without needing to dump all source into the prompt.
-
----
-
-## 2. Setup & Run
-
-```bash
-# Requires Python >= 3.12 and uv
-uv sync --all-groups
-
-# Keyless (no API key needed)
-uv run pytest                                        # 489 tests, 95%+ coverage
-uv run ruff check .                                  # 0 violations
-uv run python scripts/validate_repo.py               # boundary + size checks
-
-# Live pipeline (requires OpenRouter or OpenAI key in .env)
-cp .env-example .env   # set OPENAI_API_KEY=<your-key>
-set -a && source .env && set +a
-uv run python main.py  # Steps 3-6: graphify → vault → investigate → compare → charts → notebooks
-```
-
-**`main.py` user inputs** (edit at the top of the file):
-
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `TARGET` | `graph-home/.graphify/repos/andela/buggy-python` | Repo to analyse |
-| `BUG_REPORT` | 3-bug description | Plain-text bug description for the agent |
-| `MODEL` | `deepseek/deepseek-v3.2` | LLM model identifier |
-| `BASE_URL` | `https://openrouter.ai/api/v1` | Provider API base URL |
-| `API_KEY_ENV` | `OPENAI_API_KEY` | Env-var name for the API key |
-
----
-
-## 3. Graphify + Obsidian
-
-Instead of feeding raw files to the agent, we give it a **map**.
-
-**Graphify** extracted a 15-node / 12-edge knowledge graph from `andela/buggy-python` with 4 communities:
-
-```
-Community 0 (6 entities) — snippets/io.py functions
-Community 1 (5 entities) — main.py + snippets/foobar.py
-Community 2 (3 entities) — snippets/loop.py
-Community 3 (1 entity)  — README
-```
-
-The graph is committed at `graph-home/.graphify/repos/andela/buggy-python/graphify-out/graph.json`. Architecture diagram is regenerated on every live run from real graph data (`assets/diagrams/architecture.md`).
-
-**Obsidian vault** (`obsidian/`) surfaces the graph as navigable Markdown:
-
-- `obsidian/index.md` — all 15 entities + community map
-- `obsidian/hot.md` — ranked entry points (highest-centrality nodes first)
-- `obsidian/components/` — per-module notes
-- `obsidian/notes/` — investigation notes
-
-The agent reads `index.md` → `hot.md` → relevant component notes, never loading files it doesn't need.
-
----
-
-## 4. Agent Workflow
-
-The pipeline is a **7-node LangGraph workflow** across the full SDK:
-
-```mermaid
-flowchart LR
-    target[Target snapshot] --> kg[Graphify knowledge graph]
-    kg --> vault[Obsidian vault]
-    kg --> agent[Graph-guided agent]
-    vault --> agent
-    agent --> report[Bug analysis]
-    agent --> comparison[Token comparison]
-    kg --> diagrams[Reverse-engineering diagrams]
-```
-
-**SDK service layer:**
-
-```
-Ex04SDK (single entry point)
-    |-- GraphService        Graphify runner + parser + analyzer
-    |-- VaultService        Obsidian vault builder + navigator
-    |-- AgentService        LangGraph bug-investigation workflow (7 nodes)
-    |-- ComparisonService   NaiveRunner + GraphGuidedRunner + metrics + correctness gate
-    `-- AnalysisService     Reverse engineering + bug reports + extensions
-```
-
-All external LLM calls flow through `GatekeeperInterface` (rate-limit, queue, JSONL logging). The naive and graph-guided runners share identical controlled variables — provider, model, system prompt, token budget, max iterations — so the comparison measures **context strategy alone**.
-
----
-
-## 5. Root Cause & Fix
-
-**Live investigation result** (`reports/bug_analysis_live.md`) — `deepseek/deepseek-v3.2` via OpenRouter, 2026-06-22:
-
-> The bug is caused by fundamental logic and configuration errors in multiple files:
->
-> 1. **`snippets/__init__.py`** — All module imports are commented out, preventing necessary components from being loaded.
-> 2. **`snippets/loop.py`** — A string value (`"10"`) is passed to `range()`, which requires integers, causing a `TypeError`.
-> 3. **`snippets/io.py`** — The file is opened in binary mode (`"br"`) instead of text mode, causing incorrect text handling.
-
-**Before/after (proposed fix):**
+| Step | Offline demo run |
+|---|---|
+| Input | *"Calling snippets.foobar.foo() twice should return ['baz'] each time, but the second call keeps state from the first call."* |
+| Target | The fixture under `graph-home/`, copied to `demo-output/` first |
+| Selected | `snippets/foobar.py:8-10`, the range the analysis reply named. Only those 3 lines are read. |
+| Diagnosis | *"foo() stores state in a mutable default argument. The default list is shared between calls, so the second call returns two values."* |
+| Change | Applied to the work copy (diff below) |
+| Verification | `foo() == ['baz']` twice: exit 0 after 1 verify run. The same check fails with `AssertionError` on the unpatched fixture. |
 
 ```diff
-# snippets/__init__.py
--# from .loop import lambda_array
--# from .io import read_file
-+from .loop import lambda_array
-+from .io import read_file
-
-# snippets/loop.py
--for i in range("10"):
-+for i in range(10):
-
-# snippets/io.py
--with open(filepath, "br") as f:
-+with open(filepath, "r") as f:
+-def foo(bar=[]):
++def foo(bar=None):
++    if bar is None:
++        bar = []
+     bar.append("baz")
+     return bar
 ```
 
-Full report: [`reports/bug_analysis_live.md`](reports/bug_analysis_live.md) · [`reports/root_cause.md`](reports/root_cause.md) · [`reports/diff_foobar.md`](reports/diff_foobar.md)
+The run's node log shows the path through the graph:
 
----
+```text
+KnowledgeLoadNode: loading context
+BugAnalysisNode: analyzing bug report
+SuspectRankingNode: ranking suspects
+CodeInspectionNode: read 3 lines from snippets/foobar.py
+RootCauseNode: determining root cause
+FixGenerationNode: generating fix
+VerificationNode: running tests
+```
 
-## 6. Token Efficiency Results
+> [!NOTE]
+> This demo exercises the real workflow with scripted model replies. It shows state handling, parsing, patching and verification, not model reasoning. The only model-backed run on record (2026-06-22) did not reach a verified fix; see [Evaluation](docs/EVALUATION.md#3-saved-live-agent-run-2026-06-22).
 
-**Live run** — `deepseek/deepseek-v3.2` via OpenRouter on `andela/buggy-python`:
+Three ways in:
 
-| Metric | Naive | Graph-guided | Delta |
-|--------|-------|-------------|-------|
-| Files read | 1 | 2 | +1 (graph nav overhead) |
-| Tokens used (comparison) | 803 | 2,339 | +191% (overhead) |
-| Investigation total tokens | — | 8,512 (6,468 in / 2,044 out) | — |
-| Root cause found | ✅ | ✅ | — |
+1. **Inspect a saved result:** [transcript](assets/demo/offline-demo.txt), [`result.json`](artifacts/runs/phase7-investigation/result.json), [report](reports/bug_analysis.md).
+2. **Run the offline demo** (no key): [Quick start](#quick-start).
+3. **Run a live investigation** (API key): [Usage → Model-backed run](docs/USAGE.md#model-backed-run).
 
-> **Honest result:** For this 6-file micro-repo, graph-guided context costs **more** tokens than naive — the Graphify graph + vault navigation overhead exceeds the savings from reading fewer files at this scale. Token savings emerge at larger codebases where the graph's pruning effect dominates the overhead. All numbers are from the live `deepseek/deepseek-v3.2` run on 2026-06-22.
+<a id="2-setup--run"></a>
 
-**Charts** (generated live from pipeline run data):
+## Quick start
 
-| Files Read | Token Usage | Iterations |
-|---|---|---|
-| ![files read](assets/charts/files_read_comparison.png) | ![tokens](assets/charts/tokens_comparison.png) | ![iterations](assets/charts/iterations_comparison.png) |
+Needs Python 3.12 and [uv](https://docs.astral.sh/uv/). No API key.
 
----
+```bash
+git clone https://github.com/evya1/agentic-codebase-investigator.git
+cd agentic-codebase-investigator
+uv sync
+uv run python -m ex04 demo
+```
 
-## 7. Architecture Diagrams
+The command prints the summary shown in the [transcript](assets/demo/offline-demo.txt), ending with:
 
-Generated live from the Graphify knowledge graph on every pipeline run.
+```text
+Patch       applied to the work copy
+...
+  exit 0 -> PASSED (verify runs: 1)
+```
 
-### Block Diagram (target codebase — `andela/buggy-python`)
+It writes only to `demo-output/` (git-ignored). Every other command, the configuration and troubleshooting are in [Usage](docs/USAGE.md).
+
+<a id="3-graphify--obsidian"></a><a id="4-agent-workflow"></a><a id="7-architecture-diagrams"></a>
+
+## How it works
 
 ```mermaid
 flowchart TD
-    main["main.py"] --> foobar_foo["snippets_foobar_foo()"]
-    init["snippets/__init__.py"] --> foobar["snippets/foobar.py"]
-    init --> foobar_foo
-    foobar --> foobar_foo
-    io["snippets/io.py"] --> read_file["read_file()"]
-    io --> calc_unpaid["calculate_unpaid_loans()"]
-    io --> calc_paid["calculate_paid_loans()"]
-    io --> avg_paid["average_paid_loans()"]
-    loop["snippets/loop.py"] --> lambda_array["lambda_array()"]
+    input([Bug report + target]) --> knowledge
+    knowledge["<b>knowledge</b><br/>graph + vault notes<br/>(source files in naive mode)"] --> analysis
+    analysis["<b>analysis</b> · model<br/>name suspects as file.py:N-M"] --> suspect
+    suspect["<b>suspect</b><br/>rank by overlap with the report"] --> inspect
+    inspect["<b>inspect</b> · model<br/>read only the suspect lines"] --> rootcause
+    rootcause["<b>rootcause</b> · model"] --> fix
+    fix["<b>fix</b> · model<br/>apply FIND/REPLACE if it matches"] --> verify
+    verify["<b>verify</b><br/>run agent.test_command"]
+    verify -- "exit ≠ 0 and budget left" --> suspect
+    verify -- "exit 0" --> passed([END · passed])
+    verify -- "budget used up" --> failed([END · not verified])
 ```
 
-### OOP Schema
+- **One compiled graph, not a team of agents.** Four nodes call the model through the gatekeeper. `knowledge`, `suspect` and `verify` are plain Python.
+- **Two different graphs.** LangGraph's state graph controls the investigation. The Graphify graph describes the target code. In graph mode, the `knowledge` node passes the graph file and vault notes to the analysis prompt as text, and the model names suspect ranges from them.
+- **Proposed, applied, verified.** `proposed_fix` is the model's text. `fix_applied` means the `FIND` block matched and the file in `paths.target_codebase` was rewritten. `test_results.passed` means the verify command exited 0. Each step can fail independently.
+- **Iteration budget.** `agent.max_iterations` (default 5) caps verify runs. After a failure with budget left, the graph returns to `suspect`, which re-ranks the same suspects, and repeats inspection, diagnosis and fix. Both terminal outcomes reach LangGraph's `END`; only `test_results.passed` tells them apart.
 
-```mermaid
-classDiagram
-    class Main["main.py"]
-    class Init["snippets/__init__.py"]
-    class Foobar["snippets/foobar.py"]
-    class IO["snippets/io.py"]
-    class Loop["snippets/loop.py"]
+| Part | Source |
+|---|---|
+| State machine, state schema | [`workflow.py`](src/ex04/services/agent/workflow.py), [`state.py`](src/ex04/services/agent/state.py) |
+| Nodes | [`services/agent/nodes/`](src/ex04/services/agent/nodes/) |
+| Graphify runner and parser; vault builder | [`services/graph/`](src/ex04/services/graph/), [`services/vault/`](src/ex04/services/vault/) |
+| Public SDK and CLI | [`sdk/sdk.py`](src/ex04/sdk/sdk.py), [`__main__.py`](src/ex04/__main__.py) |
+| Architecture docs (C4, ADRs) | [`docs/plan-wiki/`](docs/plan-wiki/Home.md) |
 
-    Main --> Foobar : calls foobar_foo
-    Init --> Foobar : imports
-    IO --> IO : read_file, calculate_loans, average
-    Loop --> Loop : lambda_array
-```
+<a id="6-token-efficiency-results"></a>
 
-Full live-generated diagrams: [`assets/diagrams/architecture.md`](assets/diagrams/architecture.md) · [`reports/diagrams.md`](reports/diagrams.md)
+## Evaluation
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/charts/context-size-dark.svg">
+  <img src="assets/charts/context-size-light.svg" width="560" alt="Horizontal stacked bars of retrieved context in tokens. Naive: 102 tokens from __init__.py and foobar.py. Graph-guided: 1,473 tokens from the graph entity list (535), vault index.md (748) and vault hot.md (190).">
+</picture>
 
-## 8. Original Extensions
+<sub><i>Context each comparison strategy assembles for the demo bug, measured at <code>48e8898</code> with tiktoken <code>o200k_base</code>. No model call. Data: <a href="artifacts/evaluations/context-size/results.json">results.json</a>.</i></sub>
 
-### EXT-1: Orphan / Weak-Component Detection (FR-7.5)
+| Result | Run type | Outcome | Evidence |
+|---|---|---|---|
+| Offline demo | Scripted model, `48e8898` | Patch applied to the work copy, check passed | [transcript](assets/demo/offline-demo.txt) |
+| Retrieved context | No model call, `48e8898` | Naive 102 vs graph-guided 1,473 tokens | [results.json](artifacts/evaluations/context-size/results.json) |
+| Live agent run | `deepseek-v3.2`, 2026-06-22 | No suspects parsed, no patch, verification failed; 8,512 tokens | [report](reports/bug_analysis_live.md) |
 
-Detects isolated or under-connected entities in the knowledge graph — potential dead code or broken import chains.
+On this six-file target, graph guidance does not reduce context. The graph-guided prompt is about 14 times larger and contains no source code. Whether graph context pays off on larger repositories is an open, untested question.
 
-```python
-report = sdk.detect_orphans(graph_data, min_connections=0)
-# OrphanReport.orphan_nodes     — entities with degree <= threshold
-# OrphanReport.weak_components  — small isolated clusters
-```
+Earlier versions of this README reported "83% fewer files read" and token savings. Those figures came from a hand-written fixture and from constants in a scripted gatekeeper. [Evaluation](docs/EVALUATION.md#4-earlier-figures-that-are-no-longer-shown) traces each one.
 
-### EXT-2: Patch-Impact Analysis (FR-7.6)
+<a id="10-known-limitations--self-assessment"></a>
 
-BFS traversal from changed symbols to identify all transitively affected entities.
+## Limitations and scope
 
-```python
-report = sdk.analyze_patch_impact(graph_data, ["lambda_array"], max_depth=3)
-# ImpactReport.direct_dependents     — depth-1 reverse-dependency nodes
-# ImpactReport.transitive_dependents — depth > 1
-# ImpactReport.impact_paths          — BFS paths from changed symbol
-```
+- One small target repository and one demonstrated bug. There is no benchmark, and no result generalizes.
+- The offline demo uses scripted replies. A model-backed run has not been repeated for this revision.
+- The fix node rewrites files in `paths.target_codebase`. Point it at a copy, as the demo does.
+- A retry re-ranks the existing suspects; it does not repeat the analysis, so a wrong first suspect list cannot recover.
+- Suspect ranking uses word overlap with the bug report, not graph centrality.
+- `main.py`, the original live runner, overwrites committed reports, charts and vault notes ([details](docs/USAGE.md#mainpy)).
 
-Both extensions are accessible via `Ex04SDK` and covered by unit tests (`tests/unit/services/analysis/`).
+<a id="quality-commands"></a>
 
----
-
-## 9. AI-Use Disclosure
-
-- Implementation assisted by Claude Code (`claude-sonnet-4-6`)
-- Live pipeline run executed against `deepseek/deepseek-v3.2` via OpenRouter (2026-06-22)
-- All prompts in [`docs/PROMPTS.md`](docs/PROMPTS.md) are newly authored templates
-- All test results, coverage, ruff, and validation outputs are deterministic
-- Token counts in §6 are from the live run, not fabricated
-
----
-
-## 10. Known Limitations & Self-Assessment
-
-**What works live (as of 2026-06-22):**
-- ✅ Full Graphify extraction (code-only corpus, OpenRouter backend)
-- ✅ Obsidian vault generation from live graph
-- ✅ LangGraph bug investigation — correctly identified all 3 bugs
-- ✅ Naive vs. graph-guided comparison with real token counts
-- ✅ Live architecture diagrams generated from graph data
-- ✅ 3 bar charts generated from live run data
-
-**Honest limitations:**
-- Token savings are **negative** for this 6-file micro-repo — graph overhead dominates at small scale. The 83% file-read reduction is real.
-- `inv.input_tokens` / `inv.estimated_cost_usd` not populated — agent service doesn't plumb per-call telemetry; totals available via `token_usage`.
-- Correctness gate not executed end-to-end (implementation tested in isolation).
-- Live Graphify extraction with mixed corpus (docs/papers) requires additional API budget.
-
-**Verified quality gates:**
-- 489 tests, 95%+ statement coverage, 0 ruff violations, all files ≤ 150 lines
-- SDK-first design with full dependency injection
-- Immutable artifact structure with overwrite protection
-- CI workflow: ruff + mypy + pytest on every push
-
----
-
-## Artifact Index
-
-| Artifact | Location | Evidence class |
-|----------|----------|----------------|
-| Live bug analysis | `reports/bug_analysis_live.md` | Live LLM run |
-| Live root cause | `reports/root_cause.md` | Live LLM run |
-| Live architecture diagrams | `assets/diagrams/architecture.md` | Live (regenerated each run) |
-| Live comparison charts | `assets/charts/*.png` | Live (regenerated each run) |
-| Obsidian vault | `obsidian/` | Deterministic fixture |
-| Graphify graph | `graph-home/.graphify/repos/andela/buggy-python/graphify-out/graph.json` | Deterministic — real CLI run |
-| Phase 7 reports | `reports/diagrams.md`, `reports/pipeline.md` | Live LLM run |
-| Walkthrough notebook | `notebooks/walkthrough.ipynb` | Deterministic (SDK-based, keyless) |
-| Comparison analysis notebook | `notebooks/comparison_analysis.ipynb` | Deterministic (SDK-based, keyless) |
-| Pre-fix provenance | `artifacts/pre_fix/provenance.json` | Fixture |
-| Prompt registry | `docs/PROMPTS.md` | Documentation |
-| CI workflow | `.github/workflows/ci.yml` | Infrastructure |
-
----
-
-## Requirement-to-Evidence Matrix
-
-| Req ID | Summary | Implementation | Tests | Status |
-|--------|---------|----------------|-------|--------|
-| FR-1.x | Graphify integration | `services/graph/` | `tests/unit/services/graph/` | ✅ Complete |
-| FR-2.x | Obsidian vault | `services/vault/` | `tests/unit/services/vault/` | ✅ Complete |
-| FR-4.x | LangGraph agent | `services/agent/` | `tests/unit/services/agent/` | ✅ Complete |
-| FR-6.1 | Naive runner | `comparison/naive_runner.py` | `test_fairness.py` | ✅ Complete |
-| FR-6.2 | Graph-guided runner | `comparison/graph_guided_runner.py` | `test_fairness.py` | ✅ Complete |
-| FR-6.3 | Metrics + report | `comparison/metrics.py` | `test_metrics.py` | ✅ Complete |
-| FR-7.5 | Orphan detection | `analysis/orphan_detector.py` | 9 tests | ✅ Complete |
-| FR-7.6 | Patch-impact analysis | `analysis/patch_impact.py` | 10 tests | ✅ Complete |
-| NFR-1 | Coverage ≥ 85% | Full suite | `pytest --cov-fail-under=85` | ✅ 95%+ |
-| NFR-2 | Ruff = 0 | All sources | `ruff check .` | ✅ 0 violations |
-| NFR-3 | Max 150 lines | All sources | `validate_repo.py` | ✅ Passes |
-
----
-
-## Quality Commands
+## Development
 
 ```bash
-uv run ruff check .                              # 0 violations required
-uv run pytest --cov=src/ex04 --cov-fail-under=85 # 95%+ coverage
-uv run python scripts/validate_repo.py           # file size + secret + boundary checks
-uv run python scripts/check_docs_sync.py         # wiki sync validation
-find src -name "*.py" | xargs wc -l | awk '$1 > 150 {print}'  # file size check
+uv run pytest                                  # 743 tests, keyless; coverage gate 85%
+uv run ruff check .
+uv run mypy src/ex04 --ignore-missing-imports
+uv run python scripts/validate_repo.py
 ```
 
----
+On 2026-11-30 these passed with 96.27% coverage. CI runs the same checks on every push ([workflow](.github/workflows/ci.yml)). See [CONTRIBUTING.md](CONTRIBUTING.md) for the repository's rules.
 
-## Documentation
+<a id="documentation"></a><a id="requirement-coverage-assignmentmd-8"></a><a id="8-original-extensions"></a><a id="9-ai-use-disclosure"></a><a id="artifact-index"></a><a id="requirement-to-evidence-matrix"></a>
 
-| Document | Purpose |
-|----------|---------|
-| [`ASSIGNMENT.md`](ASSIGNMENT.md) | Assignment specification |
-| [`docs/PRD.md`](docs/PRD.md) | Requirements and KPIs |
-| [`docs/PLAN.md`](docs/PLAN.md) | Architecture (C4, ADRs, API contracts) |
-| [`docs/TODO.md`](docs/TODO.md) | Task tracking (Phases 1–8) |
-| [`docs/PROMPTS.md`](docs/PROMPTS.md) | Phase 6–8 prompt registry |
-| [`docs/plan-wiki/`](docs/plan-wiki/Home.md) | Architecture wiki |
-| [`docs/todo-wiki/`](docs/todo-wiki/Home.md) | Task wiki |
-| [`reports/README.md`](reports/README.md) | Reports index |
+## Credits and documentation
+
+Built for Exercise 4 of an AI Orchestration course by [@evya1](https://github.com/evya1) and [@Us5rName](https://github.com/Us5rName). The target code is [`andela/buggy-python`](https://github.com/andela/buggy-python).
+
+| Document | Contents |
+|---|---|
+| [Usage](docs/USAGE.md) | Commands, live runs, configuration, troubleshooting |
+| [Evaluation](docs/EVALUATION.md) | Every result, its method and evidence; corrected claims |
+| [Coursework](docs/COURSEWORK.md) | Assignment mapping, extensions, AI-use disclosure, self-assessment |
+| [PRD](docs/PRD.md) · [plan wiki](docs/plan-wiki/Home.md) · [task wiki](docs/todo-wiki/Home.md) | Requirements, architecture, task plan |
+| [Reports](reports/README.md) · [Prompt log](docs/PROMPT_LOG.md) | Saved run reports; AI-assisted development log |
+
+This repository does not include a license file.
