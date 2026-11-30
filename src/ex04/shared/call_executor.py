@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import time
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from ex04.providers.interface import Message
 from ex04.shared.provider_pool import ProviderPool
 from ex04.shared.rate_limiter import RateLimiter
 from ex04.shared.types_results import ProviderResponse
+
+if TYPE_CHECKING:
+    # Annotation-only import; see the matching note in shared/gatekeeper.py.
+    from ex04.providers.interface import Message
 
 
 class CallExecutor:

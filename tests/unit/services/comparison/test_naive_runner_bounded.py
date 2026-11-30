@@ -154,3 +154,20 @@ def test_result_is_investigation_result() -> None:
 def test_parse_json_response_variants(text: str, expected_status: str) -> None:
     status, _ = _parse_json_response(text)
     assert status == expected_status
+
+
+def test_keyword_filter_matches_file_stem_not_extension(tmp_path: Path) -> None:
+    """A bug report naming ``foobar`` must pull in ``foobar.py``.
+
+    Regression: the filter compared keywords with ``path.name`` (``foobar.py``),
+    so only the alphabetically first file was ever read.
+    """
+    files = []
+    for name in ("__init__.py", "foobar.py", "io.py", "loop.py"):
+        path = tmp_path / name
+        path.write_text("x = 1\n", encoding="utf-8")
+        files.append(path)
+    result = NaiveRunner(_make_gatekeeper()).run(
+        "Calling snippets.foobar.foo() twice keeps state between calls.", files
+    )
+    assert result.files_read == 2

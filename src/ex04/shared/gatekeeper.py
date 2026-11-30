@@ -23,13 +23,17 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections import deque
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from ex04.providers.interface import Message
 from ex04.shared.call_executor import CallExecutor
 from ex04.shared.provider_pool import ProviderPool
 from ex04.shared.rate_limiter import RateLimiter
 from ex04.shared.types_results import ProviderResponse
+
+if TYPE_CHECKING:
+    # Annotation-only import: a runtime import closes the cycle
+    # ex04.providers -> ex04.shared -> gatekeeper -> ex04.providers.interface.
+    from ex04.providers.interface import Message
 
 
 class GatekeeperInterface(ABC):

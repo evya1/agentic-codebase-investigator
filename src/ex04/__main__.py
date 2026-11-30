@@ -12,16 +12,18 @@ import sys
 import uuid
 from pathlib import Path
 
+from ex04.cli_summary import format_demo_summary
 from ex04.sdk import Ex04SDK
 from ex04.shared.types_request import ComparisonRequest
 
 logger = logging.getLogger("ex04")
 
 DEFAULT_CONFIG = "config/setup.json"
+DEFAULT_DEMO_OUTPUT = "demo-output"
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Build the argument parser with the four subcommands."""
+    """Build the argument parser with all subcommands."""
     parser = argparse.ArgumentParser(
         prog="ex04", description="EX04 — graph-guided bug investigation toolkit."
     )
@@ -39,6 +41,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_compare = sub.add_parser("compare", help="Compare naive vs. graph-guided runs.")
     p_compare.add_argument("target_path", help="Path to the target codebase.")
     p_compare.add_argument("bug_report", help="Bug description (or @path to a file).")
+
+    p_demo = sub.add_parser(
+        "demo", help="Run the keyless offline investigation (scripted model responses)."
+    )
+    p_demo.add_argument(
+        "--output-dir", default=DEFAULT_DEMO_OUTPUT,
+        help="Where the work copy and reports are written (default: %(default)s).",
+    )
 
     p_pipeline = sub.add_parser("pipeline", help="Run the full end-to-end pipeline.")
     p_pipeline.add_argument("target_path", help="Path to the target codebase.")
@@ -71,6 +81,9 @@ def _dispatch(args: argparse.Namespace, sdk: Ex04SDK) -> object:
         return sdk.investigate_bug(_read_report(args.bug_report))
     if args.command == "compare":
         return sdk.compare_target(args.target_path, _read_report(args.bug_report))
+    if args.command == "demo":
+        result = sdk.run_offline_demo(args.output_dir)
+        return format_demo_summary(result, Path(args.output_dir))
     if args.command == "pipeline":
         return sdk.full_pipeline(args.target_path, _read_report(args.bug_report))
     if args.command in ("investigate-naive", "investigate-graph"):

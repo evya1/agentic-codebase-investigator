@@ -29,3 +29,6 @@ ASSIGNMENT.md
 # Nested evidence dirs (e.g. graph-home/.../graphify-out/) stay trackable.
 /graphify-out/
 .env
+
+# Local output of `uv run python -m ex04 demo`
+/demo-output/
