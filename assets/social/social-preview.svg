@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+  <!-- Source of social-preview.png (1280x640). Render: see assets/README.md. -->
+  <rect width="1280" height="640" fill="#141517"/>
+  <rect x="0" y="0" width="12" height="640" fill="#3987e5"/>
+
+  <!-- Text column -->
+  <text x="88" y="132" font-size="26" fill="#a9a8a1" letter-spacing="1.5">PYTHON · LANGGRAPH · GRAPHIFY · OBSIDIAN</text>
+  <text x="84" y="236" font-size="84" font-weight="700" fill="#f0efec">Agentic Codebase</text>
+  <text x="84" y="330" font-size="84" font-weight="700" fill="#f0efec">Investigator</text>
+  <text x="88" y="398" font-size="38" font-weight="600" fill="#6aa6ef">Investigating Python bugs with LangGraph</text>
+  <text x="88" y="466" font-size="29" fill="#c3c2b7">Graph context guides which lines get inspected;</text>
+  <text x="88" y="508" font-size="29" fill="#c3c2b7">a patch is proposed and checked by a test command.</text>
+  <text x="88" y="586" font-size="24" fill="#8d8c86">github.com/evya1/agentic-codebase-investigator</text>
+
+  <!-- Workflow column: the seven nodes, the retry edge, END -->
+  <g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="24" fill="#f0efec" text-anchor="middle">
+    <g fill="#24272c" stroke="#3a3f47" stroke-width="2">
+      <rect x="930" y="70"  width="220" height="50" rx="10"/>
+      <rect x="930" y="136" width="220" height="50" rx="10"/>
+      <rect x="930" y="202" width="220" height="50" rx="10"/>
+      <rect x="930" y="268" width="220" height="50" rx="10"/>
+      <rect x="930" y="334" width="220" height="50" rx="10"/>
+      <rect x="930" y="400" width="220" height="50" rx="10"/>
+    </g>
+    <rect x="930" y="466" width="220" height="50" rx="10" fill="#17331d" stroke="#0ca30c" stroke-width="2"/>
+    <text x="1040" y="103">knowledge</text>
+    <text x="1040" y="169">analysis</text>
+    <text x="1040" y="235">suspect</text>
+    <text x="1040" y="301">inspect</text>
+    <text x="1040" y="367">rootcause</text>
+    <text x="1040" y="433">fix</text>
+    <text x="1040" y="499">verify</text>
+    <text x="1040" y="590" fill="#a9a8a1">END</text>
+  </g>
+  <g stroke="#5a5f68" stroke-width="2" fill="none">
+    <path d="M1040 120 V136 M1040 186 V202 M1040 252 V268 M1040 318 V334 M1040 384 V400 M1040 450 V466 M1040 516 V562"/>
+  </g>
+  <path d="M1150 491 H1206 Q1222 491 1222 475 V243 Q1222 227 1206 227 H1162" fill="none" stroke="#6aa6ef" stroke-width="3"/>
+  <path d="M1164 219 L1150 227 L1164 235 Z" fill="#6aa6ef"/>
+  <text x="1236" y="365" font-size="22" fill="#6aa6ef" transform="rotate(90 1236 365)" text-anchor="middle">retry</text>
+</svg>
