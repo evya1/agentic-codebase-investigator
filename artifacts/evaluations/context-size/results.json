@@ -1,0 +1,47 @@
+{
+  "measured_at": "2026-11-30",
+  "repo_commit": "48e8898",
+  "target": "andela/buggy-python@8870093",
+  "bug_report": "Calling snippets.foobar.foo() twice should return ['baz'] each time, but the second call keeps state from the first call.",
+  "tokenizer": "tiktoken o200k_base",
+  "counted": "prompt text sent to the model; no model was called",
+  "strategies": {
+    "naive": {
+      "prompt_tokens": 208,
+      "retrieved_context_tokens": 102,
+      "sections": [
+        {
+          "kind": "source file",
+          "name": "__init__.py",
+          "tokens": 54
+        },
+        {
+          "kind": "source file",
+          "name": "foobar.py",
+          "tokens": 48
+        }
+      ]
+    },
+    "graph_guided": {
+      "prompt_tokens": 1580,
+      "retrieved_context_tokens": 1473,
+      "sections": [
+        {
+          "kind": "graph entities and edges",
+          "name": "graph.json",
+          "tokens": 535
+        },
+        {
+          "kind": "vault note",
+          "name": "index.md",
+          "tokens": 748
+        },
+        {
+          "kind": "vault note",
+          "name": "hot.md",
+          "tokens": 190
+        }
+      ]
+    }
+  }
+}

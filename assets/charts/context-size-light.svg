@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" role="img">
+  <rect width="640" height="300" rx="8" fill="#fcfcfb"/>
+  <text x="20" y="34" font-size="21" font-weight="600" fill="#0b0b0b">Retrieved context sent to the model (tokens)</text>
+  <rect x="20" y="52" width="14" height="14" rx="3" fill="#2a78d6"/>
+  <text x="40" y="65" font-size="16" fill="#52514e">Source files</text>
+  <rect x="172" y="52" width="14" height="14" rx="3" fill="#eb6834"/>
+  <text x="192" y="65" font-size="16" fill="#52514e">Graph entities + edges</text>
+  <rect x="414" y="52" width="14" height="14" rx="3" fill="#1baf7a"/>
+  <text x="434" y="65" font-size="16" fill="#52514e">Obsidian vault notes</text>
+  <line x1="132.0" y1="92" x2="132.0" y2="248" stroke="#e4e3df"/>
+  <text x="132.0" y="270" font-size="15" text-anchor="middle" fill="#52514e">0</text>
+  <line x1="268.2" y1="92" x2="268.2" y2="248" stroke="#e4e3df"/>
+  <text x="268.2" y="270" font-size="15" text-anchor="middle" fill="#52514e">500</text>
+  <line x1="404.5" y1="92" x2="404.5" y2="248" stroke="#e4e3df"/>
+  <text x="404.5" y="270" font-size="15" text-anchor="middle" fill="#52514e">1,000</text>
+  <line x1="540.8" y1="92" x2="540.8" y2="248" stroke="#e4e3df"/>
+  <text x="540.8" y="270" font-size="15" text-anchor="middle" fill="#52514e">1,500</text>
+  <text x="120" y="131" font-size="18" text-anchor="end" fill="#0b0b0b">Naive</text>
+  <rect x="132.0" y="110" width="14.7" height="30" fill="#2a78d6"/>
+  <path d="M148.7,110 H155.8 Q159.8,110 159.8,114.0 V136.0 Q159.8,140 155.8,140 H148.7 Z" fill="#2a78d6"/>
+  <text x="132" y="162" font-size="15" fill="#52514e">__init__.py · 54, foobar.py · 48</text>
+  <text x="167.8" y="131" font-size="19" font-weight="600" fill="#0b0b0b">102</text>
+  <text x="120" y="201" font-size="18" text-anchor="end" fill="#0b0b0b">Graph-guided</text>
+  <rect x="132.0" y="180" width="145.8" height="30" fill="#eb6834"/>
+  <text x="204.9" y="232" font-size="15" text-anchor="middle" fill="#52514e">graph.json · 535</text>
+  <rect x="279.8" y="180" width="201.8" height="30" fill="#1baf7a"/>
+  <text x="380.7" y="232" font-size="15" text-anchor="middle" fill="#52514e">index.md · 748</text>
+  <path d="M483.6,180 H529.4 Q533.4,180 533.4,184.0 V206.0 Q533.4,210 529.4,210 H483.6 Z" fill="#1baf7a"/>
+  <text x="508.5" y="232" font-size="15" text-anchor="middle" fill="#52514e">hot.md · 190</text>
+  <text x="541.4" y="201" font-size="19" font-weight="600" fill="#0b0b0b">1,473</text>
+  <text x="20" y="292" font-size="13" fill="#52514e">measured 2026-11-30 · commit 48e8898 · tiktoken o200k_base · no model call</text>
+</svg>
