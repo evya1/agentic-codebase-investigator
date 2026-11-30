@@ -8,6 +8,7 @@ from typing import Any
 
 from codebase_investigator.sdk._comparison_inputs import discover_source_files, resolve_vault_dir
 from codebase_investigator.sdk._comparison_ops import ComparisonOpsMixin
+from codebase_investigator.sdk._demo_ops import DemoOpsMixin
 from codebase_investigator.sdk._extension_ops import ExtensionOpsMixin
 from codebase_investigator.sdk._wiring import build_services
 from codebase_investigator.services.agent.interface import AgentServiceInterface
@@ -20,7 +21,7 @@ from codebase_investigator.shared.types_metrics import ComparisonReport
 from codebase_investigator.shared.types_results import InvestigationResult, PipelineResult
 
 
-class InvestigatorSDK(ComparisonOpsMixin, ExtensionOpsMixin):
+class InvestigatorSDK(ComparisonOpsMixin, ExtensionOpsMixin, DemoOpsMixin):
     """Single entry point for all investigator operations. Delegates to services."""
 
     def __init__(

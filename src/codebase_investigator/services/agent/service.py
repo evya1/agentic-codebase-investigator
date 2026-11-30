@@ -23,8 +23,14 @@ class AgentService(AgentServiceInterface):
         context_limit: int = 8000,
         gatekeeper: GatekeeperInterface | None = None,
         provider: str = "openai",
+        test_command: list[str] | None = None,
     ) -> None:
-        """Initialize the workflow service."""
+        """Initialize the workflow service.
+
+        Args:
+            test_command: Command the verify node runs inside ``target_path``.
+                ``None`` keeps the workflow default (``uv run pytest -q``).
+        """
         self._target_path = target_path
         self._builder = WorkflowBuilder(
             target_path=target_path,
@@ -33,6 +39,7 @@ class AgentService(AgentServiceInterface):
             context_limit=context_limit,
             gatekeeper=gatekeeper,
             provider=provider,
+            test_command=test_command,
         )
         self._state: AgentState = {}
 
@@ -63,6 +70,7 @@ class AgentService(AgentServiceInterface):
             original_problem=self._state.get("bug_report", ""),
             fix_diff=self._state.get("fix_diff", ""),
             files_read=self._state.get("files_read", 0),
+            iterations=self._state.get("iterations", 0),
         )
         if "token_usage" in self._state:
             result.token_usage = self._state["token_usage"]

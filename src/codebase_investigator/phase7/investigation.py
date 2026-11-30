@@ -41,9 +41,8 @@ def run_phase7_investigation(
         work_target,
         gatekeeper=Phase7Gatekeeper(),
         provider="phase7",
+        test_command=["uv", "run", "python", "-c", VERIFY_CODE],
     )
-    service._builder.test_command = ["uv", "run", "python", "-c", VERIFY_CODE]
-    service._builder.deps.test_command[:] = service._builder.test_command
 
     result = service.investigate(BUG_REPORT, graph_path, vault_path)
     _complete_result(result, run_dir, work_target)
@@ -64,7 +63,6 @@ def _complete_result(result: InvestigationResult, run_dir: Path, work_target: Pa
     result.input_tokens = result.token_usage.input_tokens
     result.output_tokens = result.token_usage.output_tokens
     result.model_calls = 4
-    result.iterations = int(result.test_results.get("passed", False))
     result.bytes_read = _bytes_read(work_target, result.fix_diff)
 
 

@@ -53,6 +53,7 @@ def build_services(config: dict[str, Any]) -> ServiceTuple:
             context_limit=int(agent_config.get("context_window_tokens", 8000)),
             gatekeeper=gatekeeper,
             provider=provider,
+            test_command=agent_config.get("test_command"),
         ),
         ComparisonService(gatekeeper, provider),
         AnalysisService(reverse_engineer=ReverseEngineer(gatekeeper=gatekeeper, provider=provider)),

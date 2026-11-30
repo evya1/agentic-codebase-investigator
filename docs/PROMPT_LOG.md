@@ -917,3 +917,29 @@ tests/unit/services/analysis/
 
 **Integration outcome**: All 4 commits cherry-picked linearly onto `feat/remaining-task-completion`. Full suite green.
 | 1.33 | 2026-06-21 | Added Prompt 53 — Wave 1 implementation: T4.19a graph model enrichment, T4.19 GraphReader facade, T5.03 comparison parity helpers. 659 tests / 96.51% coverage. Commits 3228009, 9dfc4a8, d049ed7, df4daa6. |
+
+### Prompt 54 — Portfolio README, Verified Demo, and Claim Reconciliation
+
+**Date**: 2026-11-30
+**Model**: Claude Opus 5.5 (Claude Code)
+**Branch**: `docs/portfolio-readme`
+**Base SHA**: `4300d0b`
+
+**Objective**: Turn the repository into a readable portfolio project: a shorter README built around a demonstration that can be reproduced, claims that trace to saved artifacts, and accurate repository metadata.
+
+**Findings that drove code changes**:
+- `import codebase_investigator.providers` and `import codebase_investigator.phase7` failed in a fresh interpreter (cycle `providers` → `shared` → `gatekeeper`/`call_executor` → `providers.interface`); the suite hid it through import order, and `test_phase7_vault_update.py` failed when collected alone.
+- The naive comparison baseline compared bug-report keywords with file names that still carried `.py`, so it read only the alphabetically first file (`snippets/__init__.py`) and never `foobar.py`.
+- The verify command could not be configured outside the Phase 7 runner, which patched a private attribute; the saved live run therefore ran the host project's pytest configuration inside the target and could not pass.
+- `InvestigationResult.iterations` was never filled from workflow state.
+- `obsidian/hot.md` had lost its post-investigation section (commit `4300d0b`), failing a committed-artifact test; `ruff check` reported 4 violations in `main.py`.
+
+**Changes**:
+- Annotation-only `TYPE_CHECKING` imports of `Message` in `shared/gatekeeper.py` and `shared/call_executor.py`; regression test `tests/unit/test_import_cycles.py`.
+- `filename_matches()` in `comparison/naive_helpers.py` (matches the stem and its `_` parts); regression test in `test_naive_runner_bounded.py`.
+- `AgentService(test_command=...)`, wired from `agent.test_command` in config; `iterations` copied from state; Phase 7 runner uses the parameter.
+- `InvestigatorSDK.run_offline_demo()` (`sdk/_demo_ops.py`) and `python -m codebase_investigator demo` with a plain-text summary (`cli_summary.py`); tests in `test_cli.py` and `tests/integration/test_offline_demo.py`.
+- Restored `obsidian/hot.md`, `reports/root_cause.md` and `reports/diff_foobar.md` to their deterministic Phase 7 versions (`666865f`).
+
+**Verification**: `ruff check .` clean; 743 tests passed, 96.27% coverage; mypy clean; `validate_repo.py` and `check_docs_sync.py` passed.
+| 1.34 | 2026-11-30 | Added Prompt 54 — portfolio README, keyless `demo` command, import-cycle and naive-baseline fixes, configurable verify command, claim reconciliation. |

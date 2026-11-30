@@ -12,12 +12,15 @@ from __future__ import annotations
 
 import time
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from codebase_investigator.providers.interface import Message
 from codebase_investigator.shared.provider_pool import ProviderPool
 from codebase_investigator.shared.rate_limiter import RateLimiter
 from codebase_investigator.shared.types_results import ProviderResponse
+
+if TYPE_CHECKING:
+    # Annotation-only import; see the matching note in shared/gatekeeper.py.
+    from codebase_investigator.providers.interface import Message
 
 
 class CallExecutor:
