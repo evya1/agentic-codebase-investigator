@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | **Project** | Agentic Codebase Investigator — Reverse Engineering, Debugging & Token-Efficient Agentic AI |
-| **Version** | 1.03 |
-| **Date** | 2026-06-21 |
+| **Version** | 1.04 |
+| **Date** | 2026-11-30 |
 | **Status** | Draft |
 
 ---
@@ -217,6 +217,7 @@ The system will:
 | FR-4.4 | The agent shall investigate, identify, and explain the bug | Must |
 | FR-4.5 | The agent shall propose and apply a fix | Must |
 | FR-4.6 | The agent shall verify the fix through test execution | Must |
+| FR-4.7 | **Explicit termination outcome** — Every investigation run shall end with one termination reason: `verified` (a verification command completed successfully), `exhausted` (verification failed and the attempt budget was consumed), `timeout` (verification exceeded its time limit and was stopped), `blocked` (the path policy of NFR-11 denied a model-requested read or write), or `error` (an expected execution or setup failure, such as a verify command that cannot be launched); `not_run` is the non-success default for results that did not execute the workflow. Reaching the end of the workflow, missing verification data, or an applied patch shall never be reported as success, and a passing check without an applied patch shall be reported as such. The reason shall be identical in the SDK result, its JSON serialization, the CLI summary and exit status, and the Markdown report. (Project-level engineering requirement supporting [PRD §5.4 FR-4.6] and [PRD §5.5 FR-5.2].) | Must |
 
 ### 5.5 Bug Fix & Before/After
 
@@ -275,6 +276,8 @@ These are project-level engineering requirements that enable reproducible, evide
 | NFR-8 | Use `uv` for all dependency management (project standard) | Must |
 | NFR-9 | DRY — no duplicated logic across 2+ files (project standard) | Must |
 | NFR-10 | Measure and log files read, LLM call count, and tokens at each individual workflow step — not only in the final comparison report (Spec §6.1) | Should |
+| NFR-11 | **Path confinement** — The agent's own source reads (suspect inspection, naive source context) and patch writes shall stay inside the canonical configured target directory. Model-provided paths are repository-relative; absolute paths, parent traversal and symlinks resolving outside the root are denied, and a denied direct read or write ends the run as `blocked` (FR-4.7). Caller-selected graph files and vault directories keep their own authorization; recursive vault reads stay inside the selected vault. This confines the agent's path-based operations; it is not a sandbox for executed code. (Project-level security requirement supporting [PRD §5.4 FR-4.5] and ISO/IEC 25010 Security.) | Must |
+| NFR-12 | **Bounded verification** — Each verification command shall run under a finite, configurable time limit (`agent.verification_timeout_seconds`, default 300 s; positive and finite, invalid values rejected). On timeout the command's process group shall be terminated, then killed, and reaped, with bounded output collection, and the run shall end as `timeout` (FR-4.7). (Project-level reliability requirement supporting [PRD §5.4 FR-4.6] and ISO/IEC 25010 Reliability.) | Must |
 
 ---
 
@@ -401,3 +404,4 @@ code/
 | 1.01 | 2026-06-19 | Add FR-7.4/7.5/7.6 (extension candidates), NFR-10 (per-step logging), C8/C9 (workflow and isolation constraints), slim D11, add §2.3 Evaluation Philosophy |
 | 1.02 | 2026-06-21 | Add FR-6.4 Experimental Parity; refine FR-7.4 for typed pre/post structural comparison; update FR-7.5 and FR-7.6 as implemented; add FR-7.7 Multi-Signal Weakness Detection; add §5.8 FR-8.1–FR-8.4 Self-Review Service requirements. Traceability: [Spec §5.5–5.6], project engineering requirements supporting scientific validity. |
 | 1.03 | 2026-06-21 | Correct FR-7.5 status from "Implemented" to "Partially Implemented" — core algorithm and SDK exposure exist (T7.07); run-scoped JSON/Markdown reporting remains pending (T6.05). Traceability: [TODO T6.05], [PRD-EXT §EXT-1].
+| 1.04 | 2026-11-30 | Add FR-4.7 explicit termination outcomes, NFR-11 path confinement of agent reads and writes, NFR-12 bounded verification with process-group cleanup. Traceability: [PRD §5.4 FR-4.5, FR-4.6], [PRD §5.5 FR-5.2], ISO/IEC 25010 Security and Reliability. |

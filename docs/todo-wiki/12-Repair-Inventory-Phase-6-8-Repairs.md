@@ -32,6 +32,9 @@ Stable repair task IDs for post-release truthfulness repairs. Source: `/plan` se
 | P8-R02 | Complete | Expand repository validator with 4 new checks | `scripts/validate_repo.py` | P0 |
 | P8-R05 | Complete | Pin real target commit, compute snapshot hash, run Graphify | `artifacts/pre_fix/provenance.json` | P0 |
 | P8-R04 | Complete | Update README, PROMPTS.md disclosure | `README.md`, `docs/PROMPTS.md` | P1 |
+| P4-R01 | Complete | Confine the agent's source reads and patch writes to the canonical target root; vault scans to the vault; empty context reads nothing ([PLAN §12 P4-R01], [PRD NFR-11]) | `services/agent/path_policy.py`, `services/agent/nodes/{inspect,fix,knowledge,context_readers}.py`, `tests/unit/services/agent/test_path_policy_*.py` | P0 |
+| P4-R02 | Complete | Enforce a configurable verification timeout with process-group cleanup and structured timeout/launch-error results ([PLAN §12 P4-R02], [PRD NFR-12]) | `services/agent/limits.py`, `services/agent/bounded_process.py`, `services/agent/nodes/verify.py`, `config/setup.json`, `tests/unit/services/agent/test_verify_timeout_*.py` | P0 |
+| P4-R03 | Complete | Explicit termination outcomes end to end: workflow, service, SDK JSON, CLI summary and exit status, report, demo ([PLAN §12 P4-R03], [PRD FR-4.7]) | `services/agent/outcome.py`, `services/agent/nodes/finish.py`, `shared/types_outcome.py`, `cli_summary.py`, `__main__.py`, `tests/integration/test_termination_*.py` | P0 |
 
 **Definition of Done (per task)**: Implementation committed with task ID in subject; relevant tests pass; `ruff check` and `mypy` clean; file under 150 lines.
 

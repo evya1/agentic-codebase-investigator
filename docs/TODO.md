@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | **Project** | Agentic Codebase Investigator — Reverse Engineering, Debugging & Token-Efficient Agentic AI |
-| **Version** | 1.29 |
-| **Date** | 2026-06-21 |
+| **Version** | 1.30 |
+| **Date** | 2026-11-30 |
 | **Status** | Draft |
-| **PRD Reference** | `docs/PRD.md` v1.03 |
-| **PLAN Reference** | `docs/PLAN.md` v1.15 |
+| **PRD Reference** | `docs/PRD.md` v1.04 |
+| **PLAN Reference** | `docs/PLAN.md` v1.16 |
 
 ---
 
@@ -1163,6 +1163,7 @@ uv run pytest tests/unit/services/agent/nodes/test_rootcause.py -v
 - [x] Generates fix based on root cause analysis
 - [x] Applies fix to target file
 - [x] Records before/after diff
+- [x] FILE path confined to the target root; denial sets `policy_violation` (P4-R01)
 - [x] Uses Gatekeeper for LLM call
 - [x] Callable as LangGraph node
 
@@ -1190,6 +1191,8 @@ uv run pytest tests/unit/services/agent/nodes/test_fix.py -v
 - [x] Runs tests on fixed code
 - [x] Records test results in state
 - [x] Determines whether to iterate or succeed
+- [x] Bounded by `agent.verification_timeout_seconds` with process-group cleanup (P4-R02)
+- [x] Termination recorded as an explicit `TerminationReason` (P4-R03)
 - [x] Callable as LangGraph node
 
 **Independent Verification**:
@@ -2649,6 +2652,9 @@ Stable repair task IDs for post-release truthfulness repairs. Source: `/plan` se
 | P8-R02 | Complete | Expand repository validator with 4 new checks | `scripts/validate_repo.py` | P0 |
 | P8-R05 | Complete | Pin real target commit, compute snapshot hash, run Graphify | `artifacts/pre_fix/provenance.json` | P0 |
 | P8-R04 | Complete | Update README, PROMPTS.md disclosure | `README.md`, `docs/PROMPTS.md` | P1 |
+| P4-R01 | Complete | Confine the agent's source reads and patch writes to the canonical target root; vault scans to the vault; empty context reads nothing ([PLAN §12 P4-R01], [PRD NFR-11]) | `services/agent/path_policy.py`, `services/agent/nodes/{inspect,fix,knowledge,context_readers}.py`, `tests/unit/services/agent/test_path_policy_*.py` | P0 |
+| P4-R02 | Complete | Enforce a configurable verification timeout with process-group cleanup and structured timeout/launch-error results ([PLAN §12 P4-R02], [PRD NFR-12]) | `services/agent/limits.py`, `services/agent/bounded_process.py`, `services/agent/nodes/verify.py`, `config/setup.json`, `tests/unit/services/agent/test_verify_timeout_*.py` | P0 |
+| P4-R03 | Complete | Explicit termination outcomes end to end: workflow, service, SDK JSON, CLI summary and exit status, report, demo ([PLAN §12 P4-R03], [PRD FR-4.7]) | `services/agent/outcome.py`, `services/agent/nodes/finish.py`, `shared/types_outcome.py`, `cli_summary.py`, `__main__.py`, `tests/integration/test_termination_*.py` | P0 |
 
 **Definition of Done (per task)**: Implementation committed with task ID in subject; relevant tests pass; `ruff check` and `mypy` clean; file under 150 lines.
 
@@ -2684,3 +2690,4 @@ Stable repair task IDs for post-release truthfulness repairs. Source: `/plan` se
 | 1.27 | 2026-06-21 | Finalize remaining-task documentation consistency: update parent PRD reference to v1.03; update PLAN reference to v1.13; fix revision-history ordering (1.25/1.26 were out of order). Traceability: [PRD v1.03], [PLAN v1.13].
 | 1.28 | 2026-06-21 | Wave 1 implementation: mark T4.19a, T4.19, T5.03 Done; update statistics to 71 Done / 4 open (T4.20, T6.05, T6.09, T8.13); update Mermaid diagram. Traceability: [PLAN ADR-007, ADR-008], [PRD §5.7 FR-7.7], [PRD §5.6 FR-6.4]. Evidence: commits 3228009, 9dfc4a8, d049ed7, df4daa6 on feat/remaining-task-completion. |
 | 1.29 | 2026-06-21 | Wave 2 implementation: mark T6.09 Done after adding typed graph-diff models, deterministic differ/community matcher, JSON/Markdown rendering, comparison report integration, manifest graph-diff paths/hashes, and regression tests. Update statistics to 72 Done / 3 open (T4.20, T6.05, T8.13). Traceability: [PRD §5.7 FR-7.4], [PRD-CE §Graph-Diff Report Integration], [PRD-AP §Artifact Layout], [PLAN §3.7]. |
+| 1.30 | 2026-11-30 | Register and complete P4-R01 (path confinement), P4-R02 (verification timeout), P4-R03 (termination outcomes); extend T4.14/T4.15 Definition of Done. Traceability: [PLAN §12 P4-R01–P4-R03], [PLAN §3.5], [PRD FR-4.7, NFR-11, NFR-12]. |

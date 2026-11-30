@@ -30,7 +30,8 @@ All configuration is externalized per [PRD NFR-4] and [PRD §6].
     "agent": {
         "max_iterations": 5,
         "max_suspects": 5,
-        "context_window_tokens": 8000
+        "context_window_tokens": 8000,
+        "verification_timeout_seconds": 300  # positive, finite, ≤ 86400; legacy configs default to 300 [PRD NFR-12]
     },
     "comparison": {
         "naive_file_limit": 20,

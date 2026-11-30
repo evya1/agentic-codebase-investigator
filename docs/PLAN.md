@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | **Project** | Agentic Codebase Investigator — Reverse Engineering, Debugging & Token-Efficient Agentic AI |
-| **Version** | 1.15 |
-| **Date** | 2026-06-21 |
+| **Version** | 1.16 |
+| **Date** | 2026-11-30 |
 | **Status** | Draft |
-| **PRD Reference** | `docs/PRD.md` v1.03 |
+| **PRD Reference** | `docs/PRD.md` v1.04 |
 
 ---
 
@@ -712,21 +712,27 @@ class NoteManager:
 |---|---|
 | **Path** | `src/codebase_investigator/services/agent/` |
 | **Responsibility** | Build and execute the graph-guided debugging workflow |
-| **PRD Mapping** | [PRD §5.4 FR-4.1 to FR-4.6] |
+| **PRD Mapping** | [PRD §5.4 FR-4.1 to FR-4.7], [PRD §6 NFR-11, NFR-12] |
 
 **Sub-modules**:
 
 | File | Responsibility |
 |---|---|
 | `interface.py` | **Contract** — `AgentServiceInterface` ABC (defined FIRST) |
-| `workflow.py` | Assemble the LangGraph state machine with all nodes |
+| `workflow.py` | Assemble the LangGraph state machine: 7 work nodes, policy-stop edges after `inspect`/`fix`, the verify retry edge, and the terminal `finish` node |
+| `outcome.py` | **Canonical outcome mapping** — classify a verify record, choose routes, resolve `TerminationReason` + detail [PRD FR-4.7] |
+| `path_policy.py` | `confine()` / `is_within()` / `PathPolicyError` — repository-relative, canonical containment in the target root [PRD NFR-11] |
+| `limits.py` | `DEFAULT_VERIFICATION_TIMEOUT_SECONDS` (300), `validate_timeout_seconds()`, `verification_timeout_from_config()` [PRD NFR-12] |
+| `bounded_process.py` | `run_bounded()` — argv command in its own process group, temp-file output, SIGTERM → grace → SIGKILL → reap on timeout; POSIX tree cleanup only [PRD NFR-12] |
 | `nodes/knowledge.py` | Knowledge Load node — load graph + vault into context |
 | `nodes/analysis.py` | Bug Analysis node — analyze bug reports against graph |
 | `nodes/suspect.py` | Suspect Ranking node — rank candidates by centrality |
 | `nodes/inspect.py` | Code Inspection node — fetch relevant code snippets |
 | `nodes/rootcause.py` | Root Cause node — determine exact bug origin |
 | `nodes/fix.py` | Fix Generation node — propose and apply code fix |
-| `nodes/verify.py` | Verification node — run tests to confirm fix |
+| `nodes/verify.py` | Verification node — run tests to confirm fix under a time limit |
+| `nodes/finish.py` | Finish node — record `termination_reason` / `termination_detail` for every ending |
+| `nodes/context_readers.py` | Bounded source (target-confined) and graph/vault (vault-confined) context readers |
 | `nodes/common.py` | Shared node helpers for context parsing and planned call/record parity |
 | `state.py` | Define the LangGraph state schema |
 
@@ -752,6 +758,9 @@ class AgentState(TypedDict, total=False):
     test_results: dict[str, Any]
     token_usage: TokenMetrics
     iterations: int        # verify→fix cycles completed (bounds retry loop)
+    policy_violation: PolicyViolation  # set by inspect/fix on a denied path [PRD NFR-11]
+    termination_reason: str            # set by the finish node [PRD FR-4.7]
+    termination_detail: str
 
 # workflow.py
 class WorkflowBuilder:
@@ -793,8 +802,28 @@ class FixGenerationNode:
 
 # nodes/verify.py
 class VerificationNode:
-    """Run tests to confirm fix, increment iteration counter."""
+    """Run tests under a time limit, increment iteration counter."""
+    def __init__(self, command: list[str] | None = None, cwd: Path | str = ".",
+                 timeout_seconds: float | None = None) -> None: ...  # None → 300 s default
     def __call__(self, state: AgentState) -> AgentState: ...
+    # test_results: command, returncode (None on timeout/launch error), passed, failed,
+    # stdout, stderr, timed_out, error_kind (None | "timeout" | "launch_error"),
+    # error_message, timeout_seconds, duration_seconds, cleanup_returncode
+
+# nodes/finish.py
+class FinishNode:
+    """Store termination_reason/termination_detail from outcome.resolve_termination."""
+    def __call__(self, state: AgentState) -> AgentState: ...
+
+# outcome.py — the single mapping used by routes, FinishNode and AgentService
+def verification_outcome(results: object) -> str: ...  # passed|failed|timeout|error|missing
+def policy_route(state) -> str: ...                     # "blocked" | "continue"
+def verify_route(state, max_iterations: int) -> str: ...  # "retry" only after an ordinary failure
+def resolve_termination(state, max_iterations: int) -> tuple[TerminationReason, str]: ...
+
+# path_policy.py
+def confine(root: Path | str, requested: str) -> Path: ...  # raises PathPolicyError
+def is_within(root: Path, candidate: Path) -> bool: ...
 
 # nodes/common.py (planned extension)
 def call_with_gatekeeper(...) -> ProviderResponse: ...
@@ -967,7 +996,7 @@ class ProviderFactory:
 |---|---|
 | **Path** | `src/codebase_investigator/shared/` |
 | **Responsibility** | Cross-cutting concerns: gatekeeper, config, version, tokens |
-| **PRD Mapping** | [PRD §6 Non-Functional Requirements NFR-1 to NFR-10] |
+| **PRD Mapping** | [PRD §6 Non-Functional Requirements NFR-1 to NFR-12] |
 
 **Sub-modules**:
 
@@ -1081,6 +1110,14 @@ class InvestigationResult:
     fix_applied: bool = False
     test_results: dict[str, Any] = field(default_factory=dict)
     token_usage: TokenMetrics = field(default_factory=TokenMetrics)
+    # … run-level tracking fields (run_id, mode, verification_status, …)
+    verification_status: str = "unverified"  # derived from termination_reason
+    termination_reason: str = "not_run"       # TerminationReason value [PRD FR-4.7]
+    termination_detail: str = ""              # diagnostic, never file contents
+
+class TerminationReason(StrEnum):  # shared/types_outcome.py
+    NOT_RUN = "not_run"; VERIFIED = "verified"; EXHAUSTED = "exhausted"
+    TIMEOUT = "timeout"; BLOCKED = "blocked"; ERROR = "error"
 
 @dataclass
 class PipelineResult:
@@ -1515,15 +1552,18 @@ flowchart TD
     BUILD_WORKFLOW --> NODE1[Node 1: Knowledge Load<br/>Load graph + vault context]
     NODE1 --> NODE2[Node 2: Bug Analysis<br/>Analyze bug report vs graph]
     NODE2 --> NODE3[Node 3: Suspect Ranking<br/>Rank by centrality + proximity]
-    NODE3 --> NODE4[Node 4: Code Inspection<br/>Fetch relevant snippets only]
+    NODE3 --> NODE4[Node 4: Code Inspection<br/>Fetch relevant snippets only<br/>inside the target root]
+    NODE4 -->|path denied| FINISH
     NODE4 --> NODE5[Node 5: Root Cause<br/>Identify exact bug origin]
-    NODE5 --> NODE6[Node 6: Fix Generation<br/>Propose and apply fix]
-    NODE6 --> NODE7[Node 7: Verification<br/>Run tests]
+    NODE5 --> NODE6[Node 6: Fix Generation<br/>Propose and apply fix<br/>inside the target root]
+    NODE6 -->|path denied| FINISH
+    NODE6 --> NODE7[Node 7: Verification<br/>Run tests with a time limit]
 
-    NODE7 --> VERIFIED{Tests Pass?}
-    VERIFIED -->|Yes| SUCCESS([Success: Bug Fixed])
-    VERIFIED -->|No| ITERATE[Iterate: Update context, retry]
+    NODE7 --> VERIFIED{Verification outcome}
+    VERIFIED -->|Failed, budget left| ITERATE[Iterate: Update context, retry]
     ITERATE --> NODE3
+    VERIFIED -->|Passed / failed, budget used /<br/>timeout / launch error| FINISH[Finish: record termination_reason<br/>verified · exhausted · timeout · blocked · error]
+    FINISH --> SUCCESS([Investigation result])
 
     ERR_GRAPH --> FAIL([Fail: Cannot proceed])
 
@@ -1686,7 +1726,8 @@ All configuration is externalized per [PRD NFR-4] and [PRD §6].
     "agent": {
         "max_iterations": 5,
         "max_suspects": 5,
-        "context_window_tokens": 8000
+        "context_window_tokens": 8000,
+        "verification_timeout_seconds": 300  # positive, finite, ≤ 86400; legacy configs default to 300 [PRD NFR-12]
     },
     "comparison": {
         "naive_file_limit": 20,
@@ -1848,6 +1889,7 @@ Maps every PRD requirement to its architectural location:
 | FR-4.4 Bug investigation | Agent Service | `services/agent/nodes/analysis.py` |
 | FR-4.5 Fix proposal | Agent Service | `services/agent/nodes/fix.py` |
 | FR-4.6 Test verification | Agent Service | `services/agent/nodes/verify.py` |
+| FR-4.7 Termination outcome [PRD §5.4] | Agent Service + Shared | `services/agent/outcome.py`, `services/agent/nodes/finish.py`, `shared/types_outcome.py` |
 | FR-5.1 Real code fix | Agent Service | `services/agent/nodes/fix.py` |
 | FR-5.2 Before/after evidence | Analysis Service | `services/analysis/bug_report.py` |
 | FR-5.3 Knowledge-level changes | Vault Service | `services/vault/note_manager.py` |
@@ -1870,6 +1912,8 @@ Maps every PRD requirement to its architectural location:
 | NFR-8 uv only | All | `pyproject.toml`, `uv.lock` |
 | NFR-9 DRY | All | Shared utilities |
 | NFR-10 Per-step logging [PRD §6] | Agent + Comparison | `shared/token_tracker.py`, `services/agent/workflow.py` |
+| NFR-11 Path confinement [PRD §6] | Agent Service | `services/agent/path_policy.py`, `services/agent/nodes/inspect.py`, `nodes/fix.py`, `nodes/knowledge.py` |
+| NFR-12 Bounded verification [PRD §6] | Agent Service | `services/agent/limits.py`, `services/agent/nodes/verify.py` |
 | C8 Context-first constraint [PRD §10.1] | Agent Service | `services/agent/nodes/knowledge.py` |
 | C9 BugsInPy isolation [PRD §10.1] | Graph Service | `services/graph/runner.py` (note only) |
 
@@ -1905,6 +1949,9 @@ architecture. Source: `/plan` session 2026-06-21 ([Spec §Deliverables]).
 | P8-R11 | Documentation/Verification | Reconcile canonical documentation, run clean-clone verification, and update PR evidence | `docs/`, `README.md`, verification reports |
 | P8-R04 | Documentation | Update README test count, PROMPTS.md disclosure | `README.md`, `docs/PROMPTS.md` |
 | P8-R05 | Provenance | Pin real target commit, compute deterministic snapshot hash, run Graphify | `artifacts/pre_fix/provenance.json` |
+| P4-R01 | Agent Security | Confine model-requested reads/writes to the canonical target root: repository-relative paths only, `..`/absolute/escaping symlinks denied (`blocked`), target-confined naive source context, vault-confined note scan, no CWD scan on empty context [PRD NFR-11] | `services/agent/path_policy.py`, `services/agent/nodes/{inspect,fix,knowledge,context_readers}.py` |
+| P4-R02 | Agent Reliability | Bound each verify run by `agent.verification_timeout_seconds` (default 300 s, validated); own process group, SIGTERM → grace → SIGKILL → reap, temp-file output capture; leftover group members killed after every run [PRD NFR-12] | `services/agent/limits.py`, `services/agent/bounded_process.py`, `services/agent/nodes/verify.py`, `sdk/_wiring.py`, `sdk/_demo_ops.py` |
+| P4-R03 | Agent Outcomes | Typed `TerminationReason` (verified/exhausted/timeout/blocked/error/not_run) from one resolver; `finish` node; policy-stop edges; no retry on timeout/error; `verification_status` derived from the reason; CLI exit 4 for non-verified workflow commands; report Outcome section [PRD FR-4.7] | `services/agent/outcome.py`, `services/agent/nodes/finish.py`, `services/agent/workflow.py`, `services/agent/service.py`, `shared/types_outcome.py`, `cli_summary.py`, `services/analysis/bug_report_outcome.py` |
 
 **ADR Note**: All P6-R changes preserve existing public interfaces (`ExperimentConfig`, `RunMetrics`, `ComparisonReport`) for backward compatibility. New types are additive ([ADR-005 SDK-First Design]).
 
@@ -1930,3 +1977,4 @@ architecture. Source: `/plan` session 2026-06-21 ([Spec §Deliverables]).
 | 1.13 | 2026-06-21 | Finalize remaining-task documentation consistency: update parent PRD reference to v1.03; fix revision-history ordering (1.11/1.12 were out of order). Traceability: [PRD v1.03].
 | 1.14 | 2026-06-21 | Wave 1 implementation complete: ADR-007 (GraphReader) and ADR-008 (parity) now implemented. Update ADR-007 status. Evidence: src/codebase_investigator/shared/types_graph_enums.py, src/codebase_investigator/services/graph/reader.py, src/codebase_investigator/services/comparison/call_service.py, prompt_builder.py, parity.py, context_bundle.py. Commits 3228009, 9dfc4a8, d049ed7, df4daa6. |
 | 1.15 | 2026-06-21 | Wave 2 implementation complete: T6.09 graph-diff package now implemented under the comparison service boundary with typed result/status models, deterministic GraphData diffing, community membership matching, report rendering, manifest hash/path integration, and comparison-report fallback semantics. Traceability: [PRD §5.7 FR-7.4], [PRD-CE §Graph-Diff Report Integration], [PRD-AP §Artifact Layout], [TODO T6.09]. |
+| 1.16 | 2026-11-30 | Agent hardening: §3.5 adds `path_policy.py`, `limits.py`, `outcome.py`, `nodes/finish.py`, `nodes/context_readers.py`, `bounded_process.py` and the new state/result fields; §7 activity diagram shows policy stops, bounded verification and the finish node; §9.1 adds `agent.verification_timeout_seconds`; §11 maps FR-4.7, NFR-11, NFR-12; §12 registers P4-R01–P4-R03. Traceability: [PRD §5.4 FR-4.7], [PRD §6 NFR-11, NFR-12]. |

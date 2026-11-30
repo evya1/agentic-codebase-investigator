@@ -21,15 +21,15 @@ A LangGraph workflow that uses a Graphify code graph and Obsidian notes to choos
 ## Overview
 
 - **In:** a plain-text bug report and a Python codebase. In graph mode, also a [Graphify](https://pypi.org/project/graphifyy/) graph of that codebase and an Obsidian vault built from it.
-- **Out:** suspect line ranges, a root-cause explanation, a patch, the verify command's result, and a Markdown report.
+- **Out:** suspect line ranges, a root-cause explanation, a patch, the verify command's result, a termination reason (`verified`, `exhausted`, `timeout`, `blocked` or `error`), and a Markdown report.
 
 What is implemented:
 
-- **A seven-node [LangGraph state machine](src/codebase_investigator/services/agent/workflow.py)** with a bounded retry from verification back to suspect ranking.
+- **A seven-node [LangGraph state machine](src/codebase_investigator/services/agent/workflow.py)** with a bounded retry from verification back to suspect ranking, and a terminal `finish` node that records why the run stopped.
 - **Graph-guided or naive context.** The model sees the code graph and vault notes, or raw source files, before it names suspects.
-- **Targeted reading.** Only the suspect line ranges are read from disk ([`inspect.py`](src/codebase_investigator/services/agent/nodes/inspect.py)).
+- **Targeted, confined reading.** Only the suspect line ranges are read, and only inside the target directory: absolute paths, `..` and escaping symlinks are refused ([`path_policy.py`](src/codebase_investigator/services/agent/path_policy.py), [`inspect.py`](src/codebase_investigator/services/agent/nodes/inspect.py)).
 - **Patches as data.** A `FILE / FIND / REPLACE` reply is applied only when it matches the file, and the unified diff is recorded ([`fix.py`](src/codebase_investigator/services/agent/nodes/fix.py)).
-- **Executable verification.** A configurable command runs inside the target ([`verify.py`](src/codebase_investigator/services/agent/nodes/verify.py)).
+- **Executable, bounded verification.** A configurable command runs inside the target under `agent.verification_timeout_seconds`; on timeout its process group is stopped ([`verify.py`](src/codebase_investigator/services/agent/nodes/verify.py)).
 - **A comparison harness.** Naive and graph-guided strategies run under identical budgets, with traces ([`services/comparison/`](src/codebase_investigator/services/comparison/)).
 - **One gatekeeper for every model call,** with rate limits and retries, plus OpenAI-compatible and Anthropic adapters ([`gatekeeper.py`](src/codebase_investigator/shared/gatekeeper.py)).
 
@@ -97,6 +97,9 @@ The command prints the summary shown in the [transcript](assets/demo/offline-dem
 Patch       applied to the work copy
 ...
   exit 0 -> PASSED (verify runs: 1)
+
+Outcome
+  verified: Verification passed after the agent applied a patch.
 ```
 
 It writes only to `demo-output/` (git-ignored). Every other command, the configuration and troubleshooting are in [Usage](docs/USAGE.md).
@@ -114,16 +117,18 @@ flowchart TD
     inspect["<b>inspect</b> · model<br/>read only the suspect lines"] --> rootcause
     rootcause["<b>rootcause</b> · model"] --> fix
     fix["<b>fix</b> · model<br/>apply FIND/REPLACE if it matches"] --> verify
-    verify["<b>verify</b><br/>run agent.test_command"]
+    verify["<b>verify</b><br/>run agent.test_command<br/>with a time limit"]
     verify -- "exit ≠ 0 and budget left" --> suspect
-    verify -- "exit 0" --> passed([END · passed])
-    verify -- "budget used up" --> failed([END · not verified])
+    verify -- "exit 0 · budget used up<br/>timeout · launch error" --> finish
+    inspect -. "path denied" .-> finish
+    fix -. "path denied" .-> finish
+    finish(["<b>finish</b><br/>termination_reason"])
 ```
 
-- **One compiled graph, not a team of agents.** Four nodes call the model through the gatekeeper. `knowledge`, `suspect` and `verify` are plain Python.
+- **One compiled graph, not a team of agents.** Four nodes call the model through the gatekeeper. `knowledge`, `suspect`, `verify` and `finish` are plain Python.
 - **Two different graphs.** LangGraph's state graph controls the investigation. The Graphify graph describes the target code. In graph mode, the `knowledge` node passes the graph file and vault notes to the analysis prompt as text, and the model names suspect ranges from them.
 - **Proposed, applied, verified.** `proposed_fix` is the model's text. `fix_applied` means the `FIND` block matched and the file in `paths.target_codebase` was rewritten. `test_results.passed` means the verify command exited 0. Each step can fail independently.
-- **Iteration budget.** `agent.max_iterations` (default 5) caps verify runs. After a failure with budget left, the graph returns to `suspect`, which re-ranks the same suspects, and repeats inspection, diagnosis and fix. Both terminal outcomes reach LangGraph's `END`; only `test_results.passed` tells them apart.
+- **Iteration budget.** `agent.max_iterations` (default 5) caps verify runs. After a failure with budget left, the graph returns to `suspect`, which re-ranks the same suspects, and repeats inspection, diagnosis and fix. Every ending passes through `finish`, which records `termination_reason`: `verified`, `exhausted`, `timeout` (not retried), `blocked` (a denied path; later nodes do not run) or `error`. Reaching `END` is not success, and `fix_applied` is reported separately. [Outcome mapping](src/codebase_investigator/services/agent/outcome.py).
 
 | Part | Source |
 |---|---|
@@ -161,6 +166,8 @@ Earlier versions of this README reported "83% fewer files read" and token saving
 - One small target repository and one demonstrated bug. There is no benchmark, and no result generalizes.
 - The offline demo uses scripted replies. A model-backed run has not been repeated for this revision.
 - The fix node rewrites files in `paths.target_codebase`. Point it at a copy, as the demo does.
+- The path policy confines the agent's own reads and writes. It is not a sandbox: the verify command runs with your permissions, and canonical path checks do not cover filesystem races or hard links.
+- Timeout cleanup terminates the verify command's process group on Linux/POSIX. Elsewhere only the direct process is stopped.
 - A retry re-ranks the existing suspects; it does not repeat the analysis, so a wrong first suspect list cannot recover.
 - Suspect ranking uses word overlap with the bug report, not graph centrality.
 - `main.py`, the original live runner, overwrites committed reports, charts and vault notes ([details](docs/USAGE.md#mainpy)).

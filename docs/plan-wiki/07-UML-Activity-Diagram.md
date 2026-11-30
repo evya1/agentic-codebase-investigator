@@ -17,15 +17,18 @@ flowchart TD
     BUILD_WORKFLOW --> NODE1[Node 1: Knowledge Load<br/>Load graph + vault context]
     NODE1 --> NODE2[Node 2: Bug Analysis<br/>Analyze bug report vs graph]
     NODE2 --> NODE3[Node 3: Suspect Ranking<br/>Rank by centrality + proximity]
-    NODE3 --> NODE4[Node 4: Code Inspection<br/>Fetch relevant snippets only]
+    NODE3 --> NODE4[Node 4: Code Inspection<br/>Fetch relevant snippets only<br/>inside the target root]
+    NODE4 -->|path denied| FINISH
     NODE4 --> NODE5[Node 5: Root Cause<br/>Identify exact bug origin]
-    NODE5 --> NODE6[Node 6: Fix Generation<br/>Propose and apply fix]
-    NODE6 --> NODE7[Node 7: Verification<br/>Run tests]
+    NODE5 --> NODE6[Node 6: Fix Generation<br/>Propose and apply fix<br/>inside the target root]
+    NODE6 -->|path denied| FINISH
+    NODE6 --> NODE7[Node 7: Verification<br/>Run tests with a time limit]
 
-    NODE7 --> VERIFIED{Tests Pass?}
-    VERIFIED -->|Yes| SUCCESS([Success: Bug Fixed])
-    VERIFIED -->|No| ITERATE[Iterate: Update context, retry]
+    NODE7 --> VERIFIED{Verification outcome}
+    VERIFIED -->|Failed, budget left| ITERATE[Iterate: Update context, retry]
     ITERATE --> NODE3
+    VERIFIED -->|Passed / failed, budget used /<br/>timeout / launch error| FINISH[Finish: record termination_reason<br/>verified · exhausted · timeout · blocked · error]
+    FINISH --> SUCCESS([Investigation result])
 
     ERR_GRAPH --> FAIL([Fail: Cannot proceed])
 

@@ -570,6 +570,7 @@ uv run pytest tests/unit/services/agent/nodes/test_rootcause.py -v
 - [x] Generates fix based on root cause analysis
 - [x] Applies fix to target file
 - [x] Records before/after diff
+- [x] FILE path confined to the target root; denial sets `policy_violation` (P4-R01)
 - [x] Uses Gatekeeper for LLM call
 - [x] Callable as LangGraph node
 
@@ -597,6 +598,8 @@ uv run pytest tests/unit/services/agent/nodes/test_fix.py -v
 - [x] Runs tests on fixed code
 - [x] Records test results in state
 - [x] Determines whether to iterate or succeed
+- [x] Bounded by `agent.verification_timeout_seconds` with process-group cleanup (P4-R02)
+- [x] Termination recorded as an explicit `TerminationReason` (P4-R03)
 - [x] Callable as LangGraph node
 
 **Independent Verification**:

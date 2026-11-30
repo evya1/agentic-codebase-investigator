@@ -27,6 +27,7 @@ Maps every PRD requirement to its architectural location:
 | FR-4.4 Bug investigation | Agent Service | `services/agent/nodes/analysis.py` |
 | FR-4.5 Fix proposal | Agent Service | `services/agent/nodes/fix.py` |
 | FR-4.6 Test verification | Agent Service | `services/agent/nodes/verify.py` |
+| FR-4.7 Termination outcome [PRD §5.4] | Agent Service + Shared | `services/agent/outcome.py`, `services/agent/nodes/finish.py`, `shared/types_outcome.py` |
 | FR-5.1 Real code fix | Agent Service | `services/agent/nodes/fix.py` |
 | FR-5.2 Before/after evidence | Analysis Service | `services/analysis/bug_report.py` |
 | FR-5.3 Knowledge-level changes | Vault Service | `services/vault/note_manager.py` |
@@ -49,6 +50,8 @@ Maps every PRD requirement to its architectural location:
 | NFR-8 uv only | All | `pyproject.toml`, `uv.lock` |
 | NFR-9 DRY | All | Shared utilities |
 | NFR-10 Per-step logging [PRD §6] | Agent + Comparison | `shared/token_tracker.py`, `services/agent/workflow.py` |
+| NFR-11 Path confinement [PRD §6] | Agent Service | `services/agent/path_policy.py`, `services/agent/nodes/inspect.py`, `nodes/fix.py`, `nodes/knowledge.py` |
+| NFR-12 Bounded verification [PRD §6] | Agent Service | `services/agent/limits.py`, `services/agent/nodes/verify.py` |
 | C8 Context-first constraint [PRD §10.1] | Agent Service | `services/agent/nodes/knowledge.py` |
 | C9 BugsInPy isolation [PRD §10.1] | Graph Service | `services/graph/runner.py` (note only) |
 

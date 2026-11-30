@@ -421,21 +421,27 @@ class NoteManager:
 |---|---|
 | **Path** | `src/codebase_investigator/services/agent/` |
 | **Responsibility** | Build and execute the graph-guided debugging workflow |
-| **PRD Mapping** | [PRD §5.4 FR-4.1 to FR-4.6] |
+| **PRD Mapping** | [PRD §5.4 FR-4.1 to FR-4.7], [PRD §6 NFR-11, NFR-12] |
 
 **Sub-modules**:
 
 | File | Responsibility |
 |---|---|
 | `interface.py` | **Contract** — `AgentServiceInterface` ABC (defined FIRST) |
-| `workflow.py` | Assemble the LangGraph state machine with all nodes |
+| `workflow.py` | Assemble the LangGraph state machine: 7 work nodes, policy-stop edges after `inspect`/`fix`, the verify retry edge, and the terminal `finish` node |
+| `outcome.py` | **Canonical outcome mapping** — classify a verify record, choose routes, resolve `TerminationReason` + detail [PRD FR-4.7] |
+| `path_policy.py` | `confine()` / `is_within()` / `PathPolicyError` — repository-relative, canonical containment in the target root [PRD NFR-11] |
+| `limits.py` | `DEFAULT_VERIFICATION_TIMEOUT_SECONDS` (300), `validate_timeout_seconds()`, `verification_timeout_from_config()` [PRD NFR-12] |
+| `bounded_process.py` | `run_bounded()` — argv command in its own process group, temp-file output, SIGTERM → grace → SIGKILL → reap on timeout; POSIX tree cleanup only [PRD NFR-12] |
 | `nodes/knowledge.py` | Knowledge Load node — load graph + vault into context |
 | `nodes/analysis.py` | Bug Analysis node — analyze bug reports against graph |
 | `nodes/suspect.py` | Suspect Ranking node — rank candidates by centrality |
 | `nodes/inspect.py` | Code Inspection node — fetch relevant code snippets |
 | `nodes/rootcause.py` | Root Cause node — determine exact bug origin |
 | `nodes/fix.py` | Fix Generation node — propose and apply code fix |
-| `nodes/verify.py` | Verification node — run tests to confirm fix |
+| `nodes/verify.py` | Verification node — run tests to confirm fix under a time limit |
+| `nodes/finish.py` | Finish node — record `termination_reason` / `termination_detail` for every ending |
+| `nodes/context_readers.py` | Bounded source (target-confined) and graph/vault (vault-confined) context readers |
 | `nodes/common.py` | Shared node helpers for context parsing and planned call/record parity |
 | `state.py` | Define the LangGraph state schema |
 
@@ -461,6 +467,9 @@ class AgentState(TypedDict, total=False):
     test_results: dict[str, Any]
     token_usage: TokenMetrics
     iterations: int        # verify→fix cycles completed (bounds retry loop)
+    policy_violation: PolicyViolation  # set by inspect/fix on a denied path [PRD NFR-11]
+    termination_reason: str            # set by the finish node [PRD FR-4.7]
+    termination_detail: str
 
 # workflow.py
 class WorkflowBuilder:
@@ -502,8 +511,28 @@ class FixGenerationNode:
 
 # nodes/verify.py
 class VerificationNode:
-    """Run tests to confirm fix, increment iteration counter."""
+    """Run tests under a time limit, increment iteration counter."""
+    def __init__(self, command: list[str] | None = None, cwd: Path | str = ".",
+                 timeout_seconds: float | None = None) -> None: ...  # None → 300 s default
     def __call__(self, state: AgentState) -> AgentState: ...
+    # test_results: command, returncode (None on timeout/launch error), passed, failed,
+    # stdout, stderr, timed_out, error_kind (None | "timeout" | "launch_error"),
+    # error_message, timeout_seconds, duration_seconds, cleanup_returncode
+
+# nodes/finish.py
+class FinishNode:
+    """Store termination_reason/termination_detail from outcome.resolve_termination."""
+    def __call__(self, state: AgentState) -> AgentState: ...
+
+# outcome.py — the single mapping used by routes, FinishNode and AgentService
+def verification_outcome(results: object) -> str: ...  # passed|failed|timeout|error|missing
+def policy_route(state) -> str: ...                     # "blocked" | "continue"
+def verify_route(state, max_iterations: int) -> str: ...  # "retry" only after an ordinary failure
+def resolve_termination(state, max_iterations: int) -> tuple[TerminationReason, str]: ...
+
+# path_policy.py
+def confine(root: Path | str, requested: str) -> Path: ...  # raises PathPolicyError
+def is_within(root: Path, candidate: Path) -> bool: ...
 
 # nodes/common.py (planned extension)
 def call_with_gatekeeper(...) -> ProviderResponse: ...
@@ -676,7 +705,7 @@ class ProviderFactory:
 |---|---|
 | **Path** | `src/codebase_investigator/shared/` |
 | **Responsibility** | Cross-cutting concerns: gatekeeper, config, version, tokens |
-| **PRD Mapping** | [PRD §6 Non-Functional Requirements NFR-1 to NFR-10] |
+| **PRD Mapping** | [PRD §6 Non-Functional Requirements NFR-1 to NFR-12] |
 
 **Sub-modules**:
 
@@ -790,6 +819,14 @@ class InvestigationResult:
     fix_applied: bool = False
     test_results: dict[str, Any] = field(default_factory=dict)
     token_usage: TokenMetrics = field(default_factory=TokenMetrics)
+    # … run-level tracking fields (run_id, mode, verification_status, …)
+    verification_status: str = "unverified"  # derived from termination_reason
+    termination_reason: str = "not_run"       # TerminationReason value [PRD FR-4.7]
+    termination_detail: str = ""              # diagnostic, never file contents
+
+class TerminationReason(StrEnum):  # shared/types_outcome.py
+    NOT_RUN = "not_run"; VERIFIED = "verified"; EXHAUSTED = "exhausted"
+    TIMEOUT = "timeout"; BLOCKED = "blocked"; ERROR = "error"
 
 @dataclass
 class PipelineResult:
