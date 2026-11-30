@@ -1,12 +1,16 @@
-"""Shared helpers for agent LangGraph nodes."""
+"""Shared helpers for agent LangGraph nodes.
+
+The bounded context readers live in ``context_readers``; they are re-exported
+here so existing ``nodes.common`` imports keep working.
+"""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from codebase_investigator.services.agent.nodes.context_readers import read_path_context, read_source_context
 from codebase_investigator.shared.gatekeeper import GatekeeperInterface
 from codebase_investigator.shared.types_metrics import TokenMetrics
 from codebase_investigator.shared.types_results import ProviderResponse, Suspect
@@ -14,6 +18,18 @@ from codebase_investigator.shared.types_results import ProviderResponse, Suspect
 if TYPE_CHECKING:
     from codebase_investigator.services.agent.deps import NodeDeps
     from codebase_investigator.services.agent.state import AgentState
+
+__all__ = [
+    "assistant_message",
+    "call_gatekeeper",
+    "call_llm",
+    "context_for_prompt",
+    "merge_tokens",
+    "parse_suspects",
+    "read_path_context",
+    "read_source_context",
+    "state_with_tokens",
+]
 
 _SUSPECT_RE = re.compile(r"(?P<file>[\w./-]+\.py):(?P<start>\d+)(?:-(?P<end>\d+))?")
 
@@ -71,28 +87,6 @@ def context_for_prompt(state: Mapping[str, Any]) -> str:
     return f"{graph}\n\n{vault}".strip()
 
 
-def read_source_context(path_text: str, max_chars: int) -> str:
-    """Read raw Python source context for naive mode, bounded by max_chars."""
-    path = Path(path_text)
-    if path.is_file():
-        return path.read_text(encoding="utf-8")[:max_chars]
-    if not path.is_dir():
-        return path_text[:max_chars]
-
-    parts: list[str] = []
-    total = 0
-    for source in sorted(path.rglob("*.py")):
-        if any(part.startswith(".") for part in source.relative_to(path).parts):
-            continue
-        content = source.read_text(encoding="utf-8")
-        chunk = f"--- {source.relative_to(path)} ---\n{content}"
-        parts.append(chunk)
-        total += len(chunk)
-        if total >= max_chars:
-            break
-    return "\n".join(parts)[:max_chars]
-
-
 def parse_suspects(text: str) -> list[Suspect]:
     """Parse file:line-line references from model text into suspects."""
     suspects: list[Suspect] = []
@@ -109,19 +103,3 @@ def parse_suspects(text: str) -> list[Suspect]:
             )
         )
     return suspects
-
-
-def read_path_context(path_text: str, max_chars: int) -> str:
-    """Read a file or markdown directory context, bounded by max_chars."""
-    path = Path(path_text)
-    if path.is_file():
-        return path.read_text(encoding="utf-8")[:max_chars]
-    if not path.is_dir():
-        return path_text[:max_chars]
-    parts: list[str] = []
-    for note in sorted(path.rglob("*.md")):
-        content = note.read_text(encoding="utf-8")
-        parts.append(f"--- {note.relative_to(path)} ---\n{content}")
-        if sum(len(part) for part in parts) >= max_chars:
-            break
-    return "\n".join(parts)[:max_chars]
